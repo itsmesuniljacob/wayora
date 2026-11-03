@@ -45,3 +45,12 @@ example
 /ios
 /android
 .neon
+
+# graphify
+graphify-out/
+
+# Other files and folders
+*.log
+design/
+.claude/
+

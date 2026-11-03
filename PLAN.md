@@ -16,7 +16,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 | Concern | Choice |
 |---|---|
 | App | Expo SDK 58, Expo Router (native tabs + stacks), React Compiler, TanStack Query (persisted cache) |
-| Auth | Clerk: Apple, Google, email code (OTP). Users synced to Neon by upsert on authenticated requests; Clerk webhook built now, enabled after deploy |
+| Auth | Clerk: Apple and Google via browser SSO (`useSSO`), email code (OTP). Users synced to Neon by upsert on authenticated requests; Clerk webhook built now, enabled after deploy |
 | Database | Neon Postgres (serverless driver) + Drizzle ORM |
 | Background jobs | Inngest (dev server locally); progress via polling |
 | AI | Claude `claude-sonnet-5-5` via the Anthropic SDK, server-side only |
@@ -285,6 +285,19 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [ ] ImageKit covers render at the right sizes; a Pexels failure shows the gradient
 - [ ] Physical iPhone using the LAN API URL
 
+## Production auth checklist (Apple and Google SSO)
+
+Apple and Google sign-in use `useSSO()` (`oauth_apple`, `oauth_google`) in `src/hooks/use-social-auth.ts`, not the native SDKs. No `expo-apple-authentication`, `@clerk/expo-google-signin`, or `EXPO_PUBLIC_CLERK_GOOGLE_*` vars. The URL scheme `wayora` in `app.json` is required for the OAuth redirect. The Clerk dev instance uses Clerk's shared OAuth credentials; a production instance has none, so before release:
+
+- [ ] Create the Clerk production instance (needs a domain you own) and switch `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` to the `pk_live_` key
+- [ ] **Google:** in Google Cloud Console create a **Web application** OAuth client. Add the redirect URI that Clerk shows in Dashboard → SSO connections → Google. Paste the client ID and secret into that Clerk screen. No iOS client or URL scheme is needed
+- [ ] **Apple:** in Apple Developer create an App ID (Sign in with Apple on), a Services ID, and a Sign in with Apple key (`.p8`). Add the Clerk return URL and domain to the Services ID. In Clerk → SSO connections → Apple, enter the Team ID, Services ID, Key ID and `.p8` contents
+- [ ] Rotate the Apple key before it expires (Clerk does not warn) and note the date here when created
+- [ ] Verify Apple and Google sign-in on a physical device against the production instance, and that the `wayora://` redirect returns to the app
+- [ ] Register the Clerk webhook (see above)
+
+Switching back to native sign-in later (native Apple sheet / Google account picker) means registering the iOS app under Clerk Dashboard → Native applications (Team ID + bundle ID), adding `usesAppleSignIn`, and for Google an iOS OAuth client and URL scheme.
+
 ## Later (not v1)
 
 - Deploy the API to EAS Hosting; Inngest Cloud; prod Neon branch and Clerk instance; register the Clerk webhook (`/api/webhooks/clerk`) at the deployed URL
@@ -322,7 +335,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 
 ## Risks to watch
 
-- **Clerk Expo on SDK 58:** native Apple, Google and email OTP flows, plus the current webhook verification helper. Verify against the docs.
+- **Clerk Expo on SDK 58:** Apple and Google SSO (`useSSO`, browser sheet), email OTP flows, plus the current webhook verification helper. Verify against the docs.
 - **`expo-maps` on SDK 58:** check annotation and marker API details and full-screen behavior.
 - **AI accuracy of places, prices and coordinates:** mitigated by the disclaimer and the 50 km check; on-device geocoding is the upgrade path.
 - **Ambiguous free-text destinations:** the resolved "City, Country" is shown to the user.
