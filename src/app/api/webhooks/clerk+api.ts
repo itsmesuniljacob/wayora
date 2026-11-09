@@ -9,6 +9,25 @@ import {
   type ClerkUserEventData,
 } from "@/shared/clerk-user-event";
 
+// Returns an error response when enqueueing fails, so Clerk (Svix) retries the
+// webhook. Logs only the error message, never the event payload.
+const sendEvent = async (
+  name: string,
+  data: ClerkUserEventData | ClerkUserDeletedEventData,
+) => {
+  try {
+    await inngest.send({ name, data });
+    return null;
+  } catch (error) {
+    console.error(
+      "Failed to enqueue Clerk event",
+      name,
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return Response.json({ error: "Failed to enqueue event" }, { status: 500 });
+  }
+};
+
 export async function POST(request: Request) {
   let evt;
   try {
@@ -22,8 +41,8 @@ export async function POST(request: Request) {
       return Response.json({ error: "Missing user id" }, { status: 422 });
     }
     const data: ClerkUserDeletedEventData = { id: evt.data.id };
-    await inngest.send({ name: CLERK_USER_DELETED_EVENT, data });
-    return Response.json({ received: true });
+    const failure = await sendEvent(CLERK_USER_DELETED_EVENT, data);
+    return failure ?? Response.json({ received: true });
   }
 
   if (evt.type !== "user.created" && evt.type !== "user.updated") {
@@ -56,13 +75,12 @@ export async function POST(request: Request) {
     updatedAt: updated_at,
   };
 
-  await inngest.send({
-    name:
-      evt.type === "user.created"
-        ? CLERK_USER_CREATED_EVENT
-        : CLERK_USER_UPDATED_EVENT,
+  const failure = await sendEvent(
+    evt.type === "user.created"
+      ? CLERK_USER_CREATED_EVENT
+      : CLERK_USER_UPDATED_EVENT,
     data,
-  });
+  );
 
-  return Response.json({ received: true });
+  return failure ?? Response.json({ received: true });
 }

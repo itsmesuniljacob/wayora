@@ -16,7 +16,7 @@ import { inngest } from "./client";
 // the event's Clerk `updated_at` is at least as new as the stored one.
 const upsertUser = async (eventData: unknown) => {
   const user = clerkUserEventSchema.parse(eventData);
-  const updatedAt = user.updatedAt ? new Date(user.updatedAt) : new Date();
+  const updatedAt = new Date(user.updatedAt);
 
   await db
     .insert(users)

@@ -10,7 +10,7 @@ export const clerkUserEventSchema = z.object({
   name: z.string().nullable(),
   imageUrl: z.string().nullable(),
   // Clerk's `updated_at` (epoch ms), used to ignore stale events.
-  updatedAt: z.number().int().optional(),
+  updatedAt: z.number().int(),
 });
 
 export type ClerkUserEventData = z.infer<typeof clerkUserEventSchema>;
