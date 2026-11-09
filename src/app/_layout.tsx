@@ -1,8 +1,8 @@
-import "../../global.css";
 import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import * as Sentry from "@sentry/react-native";
 import { Stack } from "expo-router";
+import "../../global.css";
 
 Sentry.init({
   dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
@@ -26,3 +26,4 @@ function RootLayout() {
 }
 
 export default Sentry.wrap(RootLayout);
+//trace
