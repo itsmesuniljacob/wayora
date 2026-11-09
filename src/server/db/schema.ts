@@ -15,3 +15,12 @@ export const users = pgTable("users", {
 });
 
 export type User = typeof users.$inferSelect;
+
+// Tombstones for deleted Clerk users. Clerk IDs are never reused, so a row here
+// permanently blocks late or out-of-order upsert events from recreating the user.
+export const deletedUsers = pgTable("deleted_users", {
+  id: text("id").primaryKey(), // Clerk user ID
+  deletedAt: timestamp("deleted_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

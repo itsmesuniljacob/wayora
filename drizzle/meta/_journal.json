@@ -8,6 +8,13 @@
       "when": 1794224119101,
       "tag": "0000_secret_mephisto",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794228345868,
+      "tag": "0001_late_skin",
+      "breakpoints": true
     }
   ]
 }
