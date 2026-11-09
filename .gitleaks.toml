@@ -1,0 +1,4 @@
+title = "Wayora gitleaks config"
+
+[extend]
+useDefault = true

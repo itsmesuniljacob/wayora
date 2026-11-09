@@ -1,0 +1,7 @@
+#!/bin/sh
+# Block commits that contain secrets (API keys, tokens). Config: .gitleaks.toml
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed. Run: brew install gitleaks" >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --verbose --config .gitleaks.toml
