@@ -35,7 +35,30 @@ npx tsc --noEmit            # typecheck
 npx expo-doctor             # diagnose dependency/config issues
 ```
 
-Run lint and typecheck before declaring any task done.
+## Static analysis
+
+Before declaring any task done, run these. Report the actual result; never claim a pass you didn't see.
+
+**Get the developer's confirmation before fixing anything these checks report.** Show the findings (file, line, message) and the fix you propose, then wait for a go-ahead. Don't edit code to clear a lint or type error until the developer approves.
+
+```bash
+npx tsc --noEmit   # typecheck (strict): must exit clean
+npx expo lint      # ESLint (eslint-config-expo): no errors, no warnings
+npx expo-doctor    # run after changing dependencies, app.json or config plugins
+```
+
+### Secret scanning (gitleaks)
+
+- `gitleaks` (`brew install gitleaks`) scans for tokens, secrets and API keys. Config: `.gitleaks.toml`; hooks: `.githooks/pre-commit` (staged changes) and `.githooks/pre-push` (full history). `npm install` points git at them via the `prepare` script; otherwise run `git config core.hooksPath .githooks`.
+- `npm run secrets` scans the whole history on demand. Run it before opening a PR.
+- If a scan flags something, stop: don't commit or push, don't bypass with `--no-verify`, and don't add it to the allowlist to get a pass. Tell the developer. A real leaked key must be rotated, not just removed from the code.
+- Only placeholders belong in `.env.example`; real values live in the git-ignored `.env`.
+
+### Rules for the checks above
+
+- Once approved, fix the cause. Don't silence checks with `@ts-ignore`, `@ts-expect-error`, `eslint-disable` or `any`, and don't loosen `tsconfig.json` or `eslint.config.js` to get a pass.
+- Fresh checks are required after your last edit; a pass from before later changes doesn't count.
+- If a failure was already there before your change, say so instead of hiding it, and fix it only if it blocks the task.
 
 **Never run the app yourself.** The dev server is already running in a separate terminal. Don't run `npx expo start`, `npx expo run:ios`, or any other command that launches or restarts the app or dev server. If a change needs a restart or a rebuild, tell the user instead.
 

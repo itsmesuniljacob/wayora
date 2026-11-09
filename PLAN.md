@@ -82,50 +82,58 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 
 ## Phase 0 — Accounts and decisions
 
-- [ ] Apple Developer account (needed for Apple sign-in and a device build)
-- [ ] Clerk dev instance: enable Apple, Google, and the email verification code; disable password
-- [ ] Google OAuth client for Google sign-in, set up through Clerk (no Maps APIs)
-- [ ] Neon project with a `dev` branch
+- [ ] Apple Developer account (not needed for Apple sign-in in dev, which uses SSO; needed for a physical-device build and production Apple sign-in)
+- [x] Clerk dev instance with Apple and Google enabled
+- [ ] Clerk: enable the email verification code; disable password
+- [x] Google sign-in: not needed in dev, because SSO uses Clerk's shared credentials (own Google OAuth client is a production task, see the production auth checklist)
+- [x] Neon project (`DATABASE_URL` in `.env`, connection verified)
 - [ ] Anthropic API key, plus a workspace spend limit
 - [ ] Pexels API key; ImageKit account (private key, public key, URL endpoint)
-- [ ] Sentry org/project (`development` environment)
+- [x] Sentry org/project (DSN and auth token in `.env`)
 
 ## Phase 1 — Foundations
 
 - [ ] Read current docs before each integration: Expo SDK 58 (`expo-maps`, router, API routes), Clerk Expo, Clerk webhooks, Inngest, Neon serverless, Drizzle, ImageKit, Pexels, Sentry RN
-- [ ] Remove leftover template references; confirm the bare `src/app` builds clean
-- [ ] `app.json`: name, slug, scheme, iOS bundle ID, deployment target 18.0, `expo-maps` plugin (no location permission)
-- [ ] Install app deps with `npx expo install` (Clerk, secure store, Sentry, expo-maps, TanStack Query + persister, date picker, etc.)
-- [ ] Install server-only packages with npm: Drizzle, Neon, Inngest, Anthropic SDK, Zod, ImageKit, Svix if Clerk's helper needs it
-- [ ] `.env.local` (git-ignored) + `.env.example`; `EXPO_PUBLIC_*` only for client-safe values
+- [x] Remove leftover template references; confirm the bare `src/app` builds clean
+- [x] `app.json`: scheme (`wayora`) and iOS bundle ID (`com.navoratechnologies.wayora`)
+- [ ] `app.json`: name, slug, deployment target 18.0, `expo-maps` plugin (no location permission)
+- [x] App deps installed so far: Clerk, secure store, Sentry, NativeWind, expo-image, expo-symbols, expo-glass-effect
+- [ ] Remaining app deps with `npx expo install`: expo-maps, TanStack Query + persister, date picker, etc.
+- [x] Server packages installed: Drizzle, Neon, Inngest; Svix not needed (`verifyWebhook` from `@clerk/backend`)
+- [ ] Still to install with npm: Anthropic SDK, ImageKit; add Zod as a direct dependency (it is imported but only present transitively)
+- [x] `.env` (git-ignored) + `.env.example`; `EXPO_PUBLIC_*` only for client-safe values. Currently set: Clerk publishable key, Sentry DSN and auth token; add the rest as each integration lands
 - [ ] Configurable API base URL (localhost for the simulator, LAN IP for a phone)
-- [ ] Dev build via `npx expo run:ios`
+- [x] Dev build via `npx expo run:ios`
 - [ ] Folder layout: routes in `src/app`, server in `src/server`, shared code in `src/components`, `src/hooks`, `src/lib`, shared schemas in `src/shared`
 - [ ] Shared Zod schemas: trip input, AI output (destination, skeleton, days), item edits, API error shape
 - [ ] Curated destinations list (~30) with name, country, lat/lng and tags
 
 ## Phase 2 — Database (Neon + Drizzle)
 
-- [ ] Drizzle config, schema for every table above with enums, cascades and indexes (`trips.user_id`, `usage_events (user_id, created_at)`, `generations (user_id, started_at)`)
-- [ ] First migration applied to the Neon dev branch
-- [ ] `src/server/db` client (Neon serverless driver, transactions)
+- [x] Drizzle config (`drizzle.config.ts`) and the `users` table
+- [ ] Schema for the remaining tables above with enums, cascades and indexes (`trips.user_id`, `usage_events (user_id, created_at)`, `generations (user_id, started_at)`)
+- [x] First migration (`users`) applied to the Neon dev branch
+- [x] `src/server/db` client (Neon serverless driver, `neon-http`)
+- [ ] Transactions: `neon-http` does not support them; switch to the `neon-serverless` Pool driver before the trip-creation transaction
 - [ ] Repositories: users (upsert, delete), trips, days/items (add, remove, move with position recompute), recommendations, generations, usage
 - [ ] Rate-limit helper: `counted` usage events in the last 24h plus an in-flight check → `{ remaining, resetAt, inFlight }`
 
 ## Phase 3 — Authentication and user sync (Clerk)
 
-- [ ] `ClerkProvider` in the root layout with the secure-store token cache
-- [ ] `(auth)` group and gated `(app)` group with redirects
-- [ ] Sign-in screen per the design: Apple, Google, Email buttons; Terms/Privacy links
+- [x] `ClerkProvider` in the root layout with the secure-store token cache
+- [x] `(auth)` group and gated `(home)` group with redirects (`(home)` is a placeholder; rename to `(app)` when the tabs land)
+- [x] Sign-in screen (`src/app/(auth)/sign-in.tsx`): Apple and Google buttons on a single screen, both through Clerk SSO (`useSSO`)
+- [ ] Sign-in screen: Email button; make the Terms/Privacy text real links
 - [ ] Email flow: enter email → enter 6-digit code (resend, wrong-code and expired states)
-- [ ] Loading and error states for every method
+- [x] Loading and error states for Apple and Google (button spinner, cancel ignored, alert on failure)
+- [ ] Loading and error states for the email method
 - [ ] Server: session-token verification helper for API routes, which upserts the user from Clerk (insert if missing; refresh email, name and avatar when they're older than ~1h)
-- [ ] `POST /api/webhooks/clerk`:
-  - [ ] Verify the signature
-  - [ ] `user.created`/`user.updated` → upsert (ignore stale events by `updated_at`)
-  - [ ] `user.deleted` → delete the user
+- [x] `POST /api/webhooks/clerk` (verifies, then hands off to Inngest `sync-clerk-user` / `delete-clerk-user`):
+  - [x] Verify the signature
+  - [x] `user.created`/`user.updated` → upsert (ignore stale events by Clerk `updated_at`)
+  - [x] `user.deleted` → delete the user
 - [ ] The webhook is unit-tested only for now; registering it in Clerk is listed under Later (after deploy)
-- [ ] Sign out
+- [x] Sign out (button on the placeholder home screen; move it to Profile)
 
 ## Phase 4 — API routes
 
@@ -147,7 +155,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [ ] Profile routes:
   - [ ] `GET /api/me` (profile + usage), `PATCH /api/me` (default currency)
   - [ ] `DELETE /api/me` (delete DB rows, then Clerk `deleteUser`)
-- [ ] `/api/inngest` serve handler
+- [x] `/api/inngest` serve handler
 - [ ] Owner checks on everything; consistent errors (401, 403, 404, 409, 422, 429)
 
 ## Phase 5 — Trip generation (Inngest + Claude)
@@ -243,7 +251,8 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 
 ## Phase 9 — Observability (Sentry)
 
-- [ ] Sentry in the app (Expo plugin, source maps)
+- [x] Sentry in the app (Expo plugin, `Sentry.init`, root layout wrapped)
+- [ ] Sentry source maps upload verified
 - [ ] Sentry in API routes and Inngest functions
 - [ ] Tag events with user ID, `tripId` and `generationId`; never send notes or prompts
 - [ ] Alerts: generation failure rate, webhook verification failures, unusual generation volume
@@ -258,8 +267,8 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] Item move and position recompute; totals after edits
   - [ ] History: trip link set to null on trip delete; in-progress entry can't be deleted
   - [ ] API route auth, ownership and validation
-- [ ] `npx expo lint` passes
-- [ ] `npx tsc --noEmit` passes
+- [x] `npx expo lint` passes
+- [x] `npx tsc --noEmit` passes
 - [ ] `npx expo-doctor` passes
 
 ## Phase 11 — End-to-end verification (local)
