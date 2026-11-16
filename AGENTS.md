@@ -83,14 +83,15 @@ The same goes for Clerk, Inngest, Drizzle, Neon, ImageKit and Sentry: read curre
 
 ## Native tabs (non-negotiable)
 
-- The app's tab bar is **always native**: use Expo Router's native tabs (`expo-router/unstable-native-tabs`, `NativeTabs`). Check the SDK 58 docs for the current API.
+- The app's tab bar is **always native**: use Expo Router's native tabs (`NativeTabs` from `expo-router/native-tabs`; `unstable-native-tabs` is the SDK 54–57 path). Check the SDK 58 docs for the current API.
+- Tab screens live in `src/app/(app)/(tabs)/`. Full-screen flows that should cover the tab bar (e.g. `src/app/(app)/plan/`) are Stack screens in `src/app/(app)/`, which also holds the auth guard.
 - Never use JavaScript tabs: no `Tabs` from `expo-router`, no `@react-navigation/bottom-tabs`, no custom-built tab bars, and no JS-based top tabs or segmented tab views for primary navigation.
 - If native tabs can't do something, tell the user instead of falling back to JS tabs.
 
 ## UI conventions
 
 - Design source of truth: `/Users/suniljacob/01-projects/16-wayora` (app-ui-design, auth-ui-design, design-system). Match it; take colors and type scale from the design system and put them in the theme tokens.
-- Tabs are Trips / Create / Profile, built with native tabs (see above).
+- Tabs are Home / Assistant / Trips / Profile, built with native tabs (see above). Trips are created from the "Plan a trip" screen (`/plan`), opened from Home's "Get started".
 - Prefer native iOS controls and patterns: SF Symbols (`expo-symbols`), Liquid Glass (`expo-glass-effect`, `@expo/ui`) on iOS 26 with a blur fallback, native sheets, `expo-image`.
 - Style with NativeWind `className`. Don't use `StyleSheet.create` unless a native API requires it.
 - Support light and dark mode and Dynamic Type; add accessibility labels.

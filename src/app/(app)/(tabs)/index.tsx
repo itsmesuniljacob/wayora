@@ -1,34 +1,62 @@
-import { useAuth, useUser } from "@clerk/expo";
-import { Pressable, Text, View } from "react-native";
+import { useUser } from "@clerk/expo";
+import { useRouter } from "expo-router";
+import { ScrollView, View } from "react-native";
+
+import { DestinationCard, type DestinationData } from "@/components/home/destination-card";
+import { HomeHeader } from "@/components/home/home-header";
+import { PlanBanner } from "@/components/home/plan-banner";
+import { SectionHeader } from "@/components/home/section-header";
+import { TripCard, type TripCardData } from "@/components/home/trip-card";
+
+// UI-only placeholders; real data and Pexels/ImageKit photos come in the next step.
+const trip: TripCardData = {
+  title: "3 Days in Osaka",
+  location: "Osaka, Japan",
+  days: 3,
+  costPerPerson: 540,
+  image: require("../../../../assets/home/osaka.png"),
+};
+
+const destinations: DestinationData[] = [
+  { name: "Santorini", country: "Greece", rating: 4.9, image: require("../../../../assets/home/santorini.png") },
+  { name: "Kyoto", country: "Japan", rating: 4.8, image: require("../../../../assets/home/kyoto.png") },
+  { name: "Bali", country: "Indonesia", rating: 4.7, image: require("../../../../assets/home/bali.png") },
+];
 
 export default function HomeScreen() {
-  const { signOut } = useAuth();
+  const router = useRouter();
   const { user } = useUser();
   const name = user?.firstName ?? user?.username;
 
   return (
-    <View className="flex-1 justify-center gap-8 bg-white px-6 dark:bg-black">
-      <View className="gap-3">
-        <Text
-          accessibilityRole="header"
-          className="text-[34px] font-bold text-black dark:text-white"
-        >
-          {name ? `Welcome, ${name} 👋` : "Welcome 👋"}
-        </Text>
-        <Text className="text-[18px] leading-[26px] text-black/70 dark:text-white/70">
-          You&apos;re signed in. Let&apos;s plan your next adventure.
-        </Text>
+    <ScrollView
+      className="flex-1 bg-canvas"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerClassName="gap-6 pb-28 pt-2"
+      showsVerticalScrollIndicator={false}
+    >
+      <HomeHeader name={name} />
+      <View className="gap-3.5 px-5">
+        <PlanBanner onPress={() => router.push("/plan")} />
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Sign out"
-        onPress={() => signOut()}
-        className="self-start rounded-full bg-black px-6 py-3 active:opacity-80 dark:bg-white"
-      >
-        <Text className="text-[16px] font-medium text-white dark:text-black">
-          Sign out
-        </Text>
-      </Pressable>
-    </View>
+      <View className="gap-3.5 px-5">
+        <SectionHeader title="Your trips" actionLabel="See all" />
+        <TripCard trip={trip} />
+      </View>
+      <View className="gap-3.5">
+        <View className="px-5">
+          <SectionHeader title="Popular destinations" />
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-3 px-5"
+        >
+          {destinations.map((d) => (
+            <DestinationCard key={d.name} destination={d} />
+          ))}
+        </ScrollView>
+      </View>
+    </ScrollView>
   );
 }
