@@ -31,11 +31,11 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 **In v1**
 - Sign-in with Apple, Google and email code; sign out; delete account
 - Clerk → Neon user sync: upsert from the session on authenticated requests (the only path locally). The webhook route is built and tested, but registered in Clerk only after deploy
-- 4-step create flow:
-  1. Destination: free text plus a curated list of ~30 places
-  2. Dates: required, max 14 days, no past dates
-  3. Travelers: count, type, up to 5 interests
-  4. Budget: tier, optional amount + currency, notes (≤500 characters)
+- Create flow: a single "Plan a trip" screen (`design/generate-trip-ui-design1.png`, `-design2.png`), opened from Home:
+  - Destination: free text
+  - Dates: required, defaults to today as the start, max 14 days, no past dates
+  - Budget tier (Budget / Comfort / Luxury), travelers count, up to 5 interests, travel pace (Relaxed / Balanced / Fast-paced)
+  - Not in the current design (decide before Phase 4 validation): traveler type, optional budget amount + currency, notes (≤500 characters)
 - Async generation with step progress; the job keeps running if the app is closed
 - Trip detail:
   - Cover photo with credit and a summary
@@ -66,7 +66,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - Identity: `id` uuid, `user_id` FK (cascade)
   - Destination: `destination_input`, `destination_name`, `country`, `lat`, `lng` (the last four null until resolved)
   - Dates: `start_date`, `end_date`, `days`
-  - Inputs: `travelers` 1–20, `traveler_type` enum, `interests` text[] ≤5, `budget_tier` enum, `budget_amount` numeric null, `currency` char(3), `notes` ≤500 null
+  - Inputs: `travelers` 1–20, `traveler_type` enum, `interests` text[] ≤5, `budget_tier` enum, `pace` enum (`relaxed|balanced|fast`), `budget_amount` numeric null, `currency` char(3), `notes` ≤500 null
   - Generation: `status` (`pending|generating|completed|failed`), `progress_step` enum, `error`
   - Results: `summary`, `cost_breakdown` jsonb (hotels/food/transport)
   - Cover: `cover_imagekit_path`, `cover_photographer`, `cover_photographer_url`
@@ -121,7 +121,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 ## Phase 3 — Authentication and user sync (Clerk)
 
 - [x] `ClerkProvider` in the root layout with the secure-store token cache
-- [x] `(auth)` group and gated `(home)` group with redirects (`(home)` is a placeholder; rename to `(app)` when the tabs land)
+- [x] `(auth)` group and gated `(app)` group with redirects (renamed from `(home)` when the tabs landed)
 - [x] Sign-in screen (`src/app/(auth)/sign-in.tsx`): Apple and Google buttons on a single screen, both through Clerk SSO (`useSSO`)
 - [ ] Sign-in screen: Email button; make the Terms/Privacy text real links
 - [ ] Email flow: enter email → enter 6-digit code (resend, wrong-code and expired states)
@@ -133,7 +133,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [x] `user.created`/`user.updated` → upsert (ignore stale events by Clerk `updated_at`)
   - [x] `user.deleted` → delete the user
 - [ ] The webhook is unit-tested only for now; registering it in Clerk is listed under Later (after deploy)
-- [x] Sign out (button on the placeholder home screen; move it to Profile)
+- [x] Sign out (button on the placeholder Profile tab)
 
 ## Phase 4 — API routes
 
@@ -193,18 +193,23 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 ## Phase 7 — App UI
 
 - [ ] Theme tokens from the design system (colors, type scale), light + dark, SF Symbols, Liquid Glass with fallback
-- [ ] Native tabs: Trips / Create / Profile
+- [x] Native tabs: Home / Assistant / Trips / Profile (`src/app/(app)/(tabs)/`; Assistant, Trips and Profile are placeholders)
+- [ ] **Home tab** (`design/home-screen-ui-design.png`):
+  - [x] UI with mock data: header + notification bell, greeting, "Plan your next trip" banner, latest trip card, popular destinations carousel
+  - [x] "Get started" opens the Plan a trip screen
+  - [ ] Real data: greeting name (done via Clerk), latest trip, destinations; replace the placeholder photos cropped from the mock (`assets/home/`)
+  - [ ] Loading, empty, error and offline states; dark mode check
+- [ ] **Assistant tab:** placeholder only. Scope to be decided: "AI chat" is listed under Out of v1
 - [ ] **Trips tab:**
   - [ ] Cover cards (destination, days, travelers, tier, total)
   - [ ] Generating and failed badges, favorites first
   - [ ] Pull to refresh, swipe to delete with confirmation
   - [ ] Empty state
-- [ ] **Create tab:** 4 steps with the progress indicator, back navigation and per-step validation
-  - [ ] Destination: search field filtering the curated list, or "Use '<typed text>'"
-  - [ ] Dates: date range picker (no past dates, max 14 days)
-  - [ ] Travelers: stepper, type segmented control, interest chips (max 5)
-  - [ ] Budget: tier cards, optional amount + currency (default: profile, then locale), notes
-  - [ ] "N of 3 trips left today" badge; limit-reached and in-flight messages with the reset time
+- [ ] **Plan a trip screen** (`/plan`, stack screen over the tabs):
+  - [x] UI: AI assistant intro, "Where to?" field, date range calendar (today preselected, no past dates), budget pills, travelers stepper, interest chips, travel pace pills, pinned "Generate My Trip" button (enabled once destination and both dates are set)
+  - [ ] Validation with the shared Zod schema (max 14 days, max 5 interests) and inline errors
+  - [ ] "Generate My Trip" calls the API and opens the generating screen
+  - [ ] "N of 3 trips left today" indicator; limit-reached and in-flight messages with the reset time
   - [ ] Pre-fill from "Use these inputs again"
 - [ ] **Generating screen** (`/trips/[id]/generating`):
   - [ ] Poll every 2s while focused; show the step checklist and the resolved destination

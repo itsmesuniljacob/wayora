@@ -51,6 +51,9 @@ graphify-out/
 
 # Other files and folders
 *.log
-design/
+# design/
 .claude/
 
+
+# local dev notes
+local.md
