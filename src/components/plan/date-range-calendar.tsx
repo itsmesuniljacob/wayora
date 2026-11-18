@@ -52,14 +52,14 @@ export function DateRangeCalendar({
           label="Previous month"
           disabled={!canGoBack}
           tint={ink}
-          onPress={() => setMonth(new Date(year, m - 1, 1))}
+          onPress={() => { setMonth(new Date(year, m - 1, 1)); }}
         />
         <Text className="text-[18px] font-bold text-ink">{title}</Text>
         <MonthButton
           icon="chevron.right"
           label="Next month"
           tint={ink}
-          onPress={() => setMonth(new Date(year, m + 1, 1))}
+          onPress={() => { setMonth(new Date(year, m + 1, 1)); }}
         />
       </View>
 
@@ -87,8 +87,7 @@ export function DateRangeCalendar({
               accessibilityLabel={day.toDateString()}
               accessibilityState={{ disabled: past, selected: isStart || isEnd }}
               disabled={past}
-              onPress={() => select(day)}
-              className="h-[42px] w-[14.2857%] items-center justify-center"
+              onPress={() => { select(day); }}              className="h-[42px] w-[14.2857%] items-center justify-center"
             >
               {between ? <View className="absolute inset-x-0 inset-y-[2px] bg-primary/15" /> : null}
               {isStart && hasRange ? (

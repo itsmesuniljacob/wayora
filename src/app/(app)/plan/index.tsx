@@ -320,7 +320,7 @@ export default function PlanDetailsScreen() {
                 key={i}
                 label={i}
                 selected={interests.includes(i)}
-                onPress={() => toggleInterest(i)}
+                onPress={() => { toggleInterest(i); }}
               />
             ))}
           </View>
