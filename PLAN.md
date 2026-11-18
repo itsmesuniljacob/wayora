@@ -4,7 +4,7 @@ Mark items `[x]` as they are completed. Work top to bottom; each phase builds on
 
 ## Product summary
 
-Users sign in with Apple, Google or an email code. They describe a trip: destination, dates, travelers, traveler type, interests, budget and notes. Claude then generates a full plan: a day-by-day itinerary with map pins, hotels, places to eat and an estimated cost breakdown. Generation runs as an Inngest background job, and the loading screen polls for progress. Users can then edit the itinerary: remove, reorder or move items, and add their own. Every generation request is kept in a deletable history.
+Users sign in with Apple, Google or an email code. They describe a trip: destination, dates, travelers, traveler type, interests, budget and notes. The AI (OpenAI GPT-4o) then generates a full plan: a day-by-day itinerary with map pins, hotels, places to eat and an estimated cost breakdown. Generation runs as an Inngest background job, and the loading screen polls for progress. Users can then edit the itinerary: remove, reorder or move items, and add their own. Every generation request is kept in a deletable history.
 
 **Platforms:** iOS only (iOS 18+), dev build. No Android, no web.
 **Environments:** local dev only for v1. No EAS Hosting, no Inngest Cloud, no prod deploy.
@@ -19,9 +19,9 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 | Auth | Clerk: Apple and Google via browser SSO (`useSSO`), email code (OTP). Users synced to Neon by upsert on authenticated requests; Clerk webhook built now, enabled after deploy |
 | Database | Neon Postgres (serverless driver) + Drizzle ORM |
 | Background jobs | Inngest (dev server locally); progress via polling |
-| AI | Claude `claude-sonnet-5-5` via the Anthropic SDK, server-side only |
+| AI | OpenAI `gpt-4o` via the OpenAI SDK (`src/server/llm.ts`), server-side only |
 | Maps | Apple Maps via `expo-maps` (`AppleMaps.View`), no API key. No Google Maps Platform APIs |
-| Images | Trip cover only: Pexels → uploaded to ImageKit → served with transforms |
+| Images | Trip cover + one photo per day from Unsplash search (destination only), hotlinked, served through the ImageKit web proxy with transforms; Unsplash CDN fallback |
 | Monitoring | Sentry (app, API routes, Inngest functions) |
 | API | Expo API routes (`src/app/api/**+api.ts`), served locally by `npx expo start` |
 | UI | iOS-native feel, Liquid Glass (`expo-glass-effect`, `@expo/ui`) on iOS 26 with blur fallback, SF Symbols, light + dark |
@@ -35,7 +35,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - Destination: free text
   - Dates: required, defaults to today as the start, max 14 days, no past dates
   - Budget tier (Budget / Comfort / Luxury), travelers count, up to 5 interests, travel pace (Relaxed / Balanced / Fast-paced)
-  - Not in the current design (decide before Phase 4 validation): traveler type, optional budget amount + currency, notes (≤500 characters)
+  - Not in the current design (decided): traveler type as Solo/Couple/Family/Friends pills under Travelers (kept in sync with the count); optional notes field (≤500 characters); no budget amount for now (`budget_amount` stays null); currency = the user's default currency, else USD
 - Async generation with step progress; the job keeps running if the app is closed
 - Trip detail:
   - Cover photo with credit and a summary
@@ -69,9 +69,9 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - Inputs: `travelers` 1–20, `traveler_type` enum, `interests` text[] ≤5, `budget_tier` enum, `pace` enum (`relaxed|balanced|fast`), `budget_amount` numeric null, `currency` char(3), `notes` ≤500 null
   - Generation: `status` (`pending|generating|completed|failed`), `progress_step` enum, `error`
   - Results: `summary`, `cost_breakdown` jsonb (hotels/food/transport)
-  - Cover: `cover_imagekit_path`, `cover_photographer`, `cover_photographer_url`
+  - Cover: `cover_photo` jsonb (`url`, `blurHash`, `alt`, `photographer`, `photographerUrl`, `photoUrl`)
   - Other: `is_favorite`, `created_at`, `completed_at`
-- `trip_days`: `id`, `trip_id` FK (cascade), `day_index`, `date`, `title`; unique on (trip_id, day_index)
+- `trip_days`: `id`, `trip_id` FK (cascade), `day_index`, `date`, `title`, `photo` jsonb null; unique on (trip_id, day_index)
 - `itinerary_items`: `id` uuid, `trip_id`, `day_id` FK (cascade), `position`, `time` HH:mm null, `title`, `description`, `category` (sight/food/activity/transport/other), `est_cost`, `source` (`ai|user`), `notes`, `lat`/`lng` null
 - `recommendations`: `id`, `trip_id` FK (cascade), `kind` (`hotel|restaurant`), `name`, `area`, `price_text`, `est_cost`, `description`, `position`, `lat`/`lng` null
 - `generations` (user-visible history): `id` uuid, `user_id` FK (cascade), `trip_id` FK null (set null when the trip is deleted), `input` jsonb, `resolved_destination`, `status` (`in_progress|completed|failed`), `error_code`, `error_message` (user-safe), `model`, `input_tokens`, `output_tokens`, `started_at`, `finished_at`, `duration_ms`
@@ -87,8 +87,10 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [ ] Clerk: enable the email verification code; disable password
 - [x] Google sign-in: not needed in dev, because SSO uses Clerk's shared credentials (own Google OAuth client is a production task, see the production auth checklist)
 - [x] Neon project (`DATABASE_URL` in `.env`, connection verified)
-- [ ] Anthropic API key, plus a workspace spend limit
-- [ ] Pexels API key; ImageKit account (private key, public key, URL endpoint)
+- [x] OpenAI API key (`OPENAI_API_KEY`)
+- [ ] OpenAI project spend limit
+- [x] Unsplash access key (demo app: 50 requests/hour; apply for production before launch); ImageKit account
+- [ ] ImageKit: add a Web Proxy origin to the URL endpoint, then set `EXPO_PUBLIC_IMAGEKIT_URL_ENDPOINT`
 - [x] Sentry org/project (DSN and auth token in `.env`)
 
 ## Phase 1 — Foundations
@@ -96,27 +98,28 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [ ] Read current docs before each integration: Expo SDK 58 (`expo-maps`, router, API routes), Clerk Expo, Clerk webhooks, Inngest, Neon serverless, Drizzle, ImageKit, Pexels, Sentry RN
 - [x] Remove leftover template references; confirm the bare `src/app` builds clean
 - [x] `app.json`: scheme (`wayora`) and iOS bundle ID (`com.navoratechnologies.wayora`)
-- [ ] `app.json`: name, slug, deployment target 18.0, `expo-maps` plugin (no location permission)
+- [x] `app.json`: deployment target 18.0 (`expo-build-properties`), `expo-maps` plugin (no location permission)
+- [ ] `app.json`: name, slug
 - [x] App deps installed so far: Clerk, secure store, Sentry, NativeWind, expo-image, expo-symbols, expo-glass-effect
 - [ ] Remaining app deps with `npx expo install`: expo-maps, TanStack Query + persister, date picker, etc.
 - [x] Server packages installed: Drizzle, Neon, Inngest; Svix not needed (`verifyWebhook` from `@clerk/backend`)
-- [ ] Still to install with npm: Anthropic SDK, ImageKit; add Zod as a direct dependency (it is imported but only present transitively)
+- [ ] Still to install with npm: ImageKit (OpenAI SDK and Zod are installed)
 - [x] `.env` (git-ignored) + `.env.example`; `EXPO_PUBLIC_*` only for client-safe values. Currently set: Clerk publishable key, Sentry DSN and auth token; add the rest as each integration lands
-- [ ] Configurable API base URL (localhost for the simulator, LAN IP for a phone)
+- [x] Configurable API base URL (localhost for the simulator, LAN IP for a phone)
 - [x] Dev build via `npx expo run:ios`
-- [ ] Folder layout: routes in `src/app`, server in `src/server`, shared code in `src/components`, `src/hooks`, `src/lib`, shared schemas in `src/shared`
+- [x] Folder layout: routes in `src/app`, server in `src/server`, shared code in `src/components`, `src/hooks`, `src/lib`, shared schemas in `src/shared`
 - [ ] Shared Zod schemas: trip input, AI output (destination, skeleton, days), item edits, API error shape
 - [ ] Curated destinations list (~30) with name, country, lat/lng and tags
 
 ## Phase 2 — Database (Neon + Drizzle)
 
 - [x] Drizzle config (`drizzle.config.ts`) and the `users` table
-- [ ] Schema for the remaining tables above with enums, cascades and indexes (`trips.user_id`, `usage_events (user_id, created_at)`, `generations (user_id, started_at)`)
+- [x] Schema for the remaining tables above with enums, cascades and indexes (`trips.user_id`, `usage_events (user_id, created_at)`, `generations (user_id, started_at)`)
 - [x] First migration (`users`) applied to the Neon dev branch
 - [x] `src/server/db` client (Neon serverless driver, `neon-http`)
-- [ ] Transactions: `neon-http` does not support them; switch to the `neon-serverless` Pool driver before the trip-creation transaction
+- [x] Transactions: `neon-http` does not support them; switch to the `neon-serverless` Pool driver before the trip-creation transaction
 - [ ] Repositories: users (upsert, delete), trips, days/items (add, remove, move with position recompute), recommendations, generations, usage
-- [ ] Rate-limit helper: `counted` usage events in the last 24h plus an in-flight check → `{ remaining, resetAt, inFlight }`
+- [x] Rate-limit helper: `counted` usage events in the last 24h plus an in-flight check → `{ remaining, resetAt, inFlight }`
 
 ## Phase 3 — Authentication and user sync (Clerk)
 
@@ -127,7 +130,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [ ] Email flow: enter email → enter 6-digit code (resend, wrong-code and expired states)
 - [x] Loading and error states for Apple and Google (button spinner, cancel ignored, alert on failure)
 - [ ] Loading and error states for the email method
-- [ ] Server: session-token verification helper for API routes, which upserts the user from Clerk (insert if missing; refresh email, name and avatar when they're older than ~1h)
+- [x] Server: session-token verification helper for API routes, which upserts the user from Clerk (insert if missing; refresh email, name and avatar when they're older than ~1h)
 - [x] `POST /api/webhooks/clerk` (verifies, then hands off to Inngest `sync-clerk-user` / `delete-clerk-user`):
   - [x] Verify the signature
   - [x] `user.created`/`user.updated` → upsert (ignore stale events by Clerk `updated_at`)
@@ -137,13 +140,13 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 
 ## Phase 4 — API routes
 
-- [ ] `POST /api/trips`:
-  - [ ] Validate the input
-  - [ ] Check the rate limit (429 with `resetAt`) and the in-flight check (409)
-  - [ ] In one transaction, insert the trip, a `generations` row and a `usage_events` row
-  - [ ] Send `trip/generate.requested`
-  - [ ] Return `tripId`
-- [ ] `GET /api/trips` (favorites first), `GET /api/trips/[id]` (with days, items, recommendations, computed totals)
+- [x] `POST /api/trips`:
+  - [x] Validate the input
+  - [x] Check the rate limit (429 with `resetAt`) and the in-flight check (409)
+  - [x] In one transaction, insert the trip, a `generations` row and a `usage_events` row
+  - [x] Send `trip/generate.requested`
+  - [x] Return `tripId`
+- [ ] `GET /api/trips` (favorites first), `GET /api/trips/[id]` (with days, items, recommendations, computed totals) ✓ done
 - [ ] `PATCH /api/trips/[id]` (favorite), `DELETE /api/trips/[id]`
 - [ ] Item routes:
   - [ ] `POST /api/trips/[id]/items` (add a custom item)
@@ -153,42 +156,42 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] `GET /api/generations` (paginated), `GET /api/generations/[id]`
   - [ ] `DELETE /api/generations/[id]` (409 while in progress), `DELETE /api/generations` (clear all, skips in-progress entries)
 - [ ] Profile routes:
-  - [ ] `GET /api/me` (profile + usage), `PATCH /api/me` (default currency)
+  - [ ] `GET /api/me` (profile + usage) ✓ done, `PATCH /api/me` (default currency)
   - [ ] `DELETE /api/me` (delete DB rows, then Clerk `deleteUser`)
 - [x] `/api/inngest` serve handler
 - [ ] Owner checks on everything; consistent errors (401, 403, 404, 409, 422, 429)
 
-## Phase 5 — Trip generation (Inngest + Claude)
+## Phase 5 — Trip generation (Inngest + OpenAI)
 
-- [ ] Inngest client, event types, `generateTrip` function (idempotent by `tripId`, retries on)
-- [ ] Step 1: mark the trip `generating`
+- [x] Inngest client, event types, `generateTrip` function (idempotent by `tripId`, retries on)
+- [x] Step 1: mark the trip `generating`
 - [ ] Step 2: resolve the destination (skipped for curated picks):
-  - [ ] Claude returns `{ valid, name, country, lat, lng }`
-  - [ ] An invalid result fails the trip with "We couldn't find that destination", without retrying
-- [ ] Step 3: skeleton + hotels + restaurants + cost breakdown, with lat/lng
-- [ ] Step 4: days in batches (items with time, category, cost, lat/lng)
-- [ ] Coordinate check: null out any pin more than 50 km from the destination
-- [ ] Step 5: cover photo (Phase 6); never fails the trip
-- [ ] Step 6: one transaction saves days, items and recommendations; mark the trip `completed` and the generation `completed` (tokens, duration)
-- [ ] Update `progress_step` after each step
-- [ ] Prompt design:
-  - [ ] Structured output via tool use, Zod-validated
-  - [ ] Destination and notes wrapped as untrusted data
-  - [ ] All costs in the chosen currency
-- [ ] Malformed output or a day-count mismatch throws, so Inngest retries
+  - [x] The model returns `{ valid, name, country, lat, lng }`
+  - [x] An invalid result fails the trip with "We couldn't find that destination", without retrying
+- [x] Step 3: skeleton + hotels + restaurants + cost breakdown, with lat/lng
+- [x] Step 4: days in batches (items with time, category, cost, lat/lng)
+- [x] Coordinate check: null out any pin more than 50 km from the destination
+- [x] Step 5: destination photos (Phase 6); never fails the trip
+- [x] Step 6: one transaction saves days, items and recommendations; mark the trip `completed` and the generation `completed` (tokens, duration)
+- [x] Update `progress_step` after each step
+- [x] Prompt design:
+  - [x] Structured output (strict JSON schema via `zodResponseFormat`), Zod-validated
+  - [x] Destination and notes wrapped as untrusted data
+  - [x] All costs in the chosen currency
+- [x] Malformed output or a day-count mismatch throws, so Inngest retries
 - [ ] On final failure:
-  - [ ] Trip and generation become `failed` with a user-safe message
-  - [ ] Set `usage_events.counted = false`
+  - [x] Trip and generation become `failed` with a user-safe message
+  - [x] Set `usage_events.counted = false`
   - [ ] Report to Sentry with `tripId`
 
-## Phase 6 — Cover image (Pexels + ImageKit)
+## Phase 6 — Trip photos (Unsplash + ImageKit)
 
-- [ ] `src/server/pexels.ts`: search "<destination> <country>", landscape orientation, pick the first result
-- [ ] Upload to ImageKit by URL into `/covers/<tripId>`; store the path and photographer credit
-- [ ] Fall back to a gradient (no path stored) on any failure
-- [ ] `src/lib/imagekit.ts` URL builder with presets: list thumbnail and detail hero (`w`, `h`, `q-auto`, `f-auto`)
-- [ ] Blurred low-quality placeholder while loading (`expo-image`)
-- [ ] Show "Photo by X on Pexels" on trip detail
+- [x] `src/server/unsplash.ts`: one search per trip for "<destination> <country>" (landscape, high content filter); first result is the cover, the rest go to days; trigger `download_location` for the cover
+- [x] Store the photo (raw URL, blurhash, credit) on the trip and each day; never upload (Unsplash requires hotlinking)
+- [x] Fall back to a gradient on any failure
+- [x] `src/lib/images.ts` URL builder: ImageKit web proxy (`w`, `h`, `fo-auto`, `f-auto`), falling back to Unsplash CDN params when unset or on load error
+- [x] Blurhash placeholder while loading (`expo-image`)
+- [x] Show "Photo by X on Unsplash" (linked) on the hero and expanded days
 
 ## Phase 7 — App UI
 
@@ -207,27 +210,30 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] Empty state
 - [ ] **Plan a trip screen** (`/plan`, stack screen over the tabs):
   - [x] UI: AI assistant intro, "Where to?" field, date range calendar (today preselected, no past dates), budget pills, travelers stepper, interest chips, travel pace pills, pinned "Generate My Trip" button (enabled once destination and both dates are set)
-  - [ ] Validation with the shared Zod schema (max 14 days, max 5 interests) and inline errors
-  - [ ] "Generate My Trip" calls the API and opens the generating screen
-  - [ ] "N of 3 trips left today" indicator; limit-reached and in-flight messages with the reset time
-  - [ ] Pre-fill from "Use these inputs again"
+  - [x] Validation with the shared Zod schema (max 14 days, max 5 interests) and inline errors
+  - [x] "Generate My Trip" calls the API and opens the generating screen
+  - [x] "N of 3 trips left today" indicator; limit-reached and in-flight messages with the reset time
+  - [x] Pre-fill from "Use these inputs again" (`/plan?prefill=<json>`; used by "Try again" now, History later)
 - [ ] **Generating screen** (`/trips/[id]/generating`):
-  - [ ] Poll every 2s while focused; show the step checklist and the resolved destination
-  - [ ] "You can leave" text
-  - [ ] Failure state with "Try again" (new trip from the same inputs)
-- [ ] Replace with `/trips/[id]` when the trip completes; opening a still-generating trip resumes this screen
+  - [x] Poll every 2s while focused; show the step checklist and the resolved destination
+  - [x] "You can leave" text
+  - [x] Failure state with "Try again" (new trip from the same inputs)
+- [x] Replace with `/trips/[id]` when the trip completes; opening a still-generating trip resumes this screen
 - [ ] **Trip detail:**
-  - [ ] Hero with credit, favorite, share (text summary via the share sheet)
-  - [ ] Summary and total cost
-  - [ ] Day tabs with dates
+  - [x] Hero with credit and share (text summary via the share sheet, from the ••• menu)
+  - [ ] Favorite
+  - [x] Summary, stats (days, travelers, per-person budget) and total cost
+  - [x] Days as collapsible rows with photo, stop count and dates (per the design, instead of tabs)
   - [ ] Per-day Apple Map:
-    - [ ] Numbered item pins plus hotel and restaurant pins
-    - [ ] Tapping a pin highlights its item; tapping the map opens it full screen
-    - [ ] Fit to the pins
-  - [ ] Item timeline with day total
-  - [ ] Where to stay, Where to eat
-  - [ ] Estimated expenses
-  - [ ] "Expenses: coming soon" note and AI disclaimer
+    - [x] Numbered item pins (hotel and restaurant pins still to do)
+    - [x] Tapping a pin expands the day and highlights its item
+    - [ ] Tapping the map opens it full screen
+    - [x] Fit to the pins
+  - [x] Item timeline with day total
+  - [x] Where to stay, Where to eat
+  - [x] Estimated expenses
+  - [x] AI disclaimer
+  - [ ] "Expenses: coming soon" note
 - [ ] **Editing:**
   - [ ] Swipe to remove
   - [ ] Long-press drag to reorder or move to another day (fallback: a "Move to day…" sheet)
@@ -290,7 +296,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] Kill the app mid-generation → reopen → the trip completes
   - [ ] Gibberish destination → clean failure, not counted
   - [ ] Second trip while one is generating → blocked; 4th in 24h → 429 with the reset time
-  - [ ] Forced Claude failure → `failed`, not counted, visible in Sentry
+  - [ ] Forced model failure → `failed`, not counted, visible in Sentry
 - [ ] History and account:
   - [ ] History shows completed and failed runs; "Use these inputs again" pre-fills the form
   - [ ] Delete one entry and clear all → trips and quota unchanged
@@ -323,13 +329,13 @@ Switching back to native sign-in later (native Apple sheet / Google account pick
 1. **Setup**
    - npm with `npx expo install`.
    - No tunnel. Locally, users sync only through the upsert on authenticated requests; users deleted in the Clerk dashboard stay in Neon until the webhook is live after deploy.
-   - An Anthropic spend limit is set.
+   - An OpenAI spend limit is set.
 2. **Limits**
    - Max 14 days, 20 travelers, 5 interests, 500 characters of notes.
    - The 24h window is rolling; the reset time is when the oldest counted event turns 24h old.
 3. **Destination and map**
    - The destination is resolved in the Inngest job, so typos surface on the generating screen.
-   - Coordinates come from Claude, with a 50 km sanity check; user-added items have no pin.
+   - Coordinates come from the model, with a 50 km sanity check; user-added items have no pin.
    - The map is per-day and opens full screen on tap; there's no location permission and the user's location isn't shown.
    - iOS 18 is the minimum.
    - Google sign-in stays; "no Google" covers Maps Platform APIs only.
@@ -357,7 +363,7 @@ Switching back to native sign-in later (native Apple sheet / Google account pick
 - **Local networking:**
   - The Inngest dev server must reach `/api/inngest`.
   - Phones need the LAN IP.
-- **Long Claude calls:** batching the days keeps each step short, which matters for a later EAS Hosting deploy.
+- **Long model calls:** batching the days keeps each step short, which matters for a later EAS Hosting deploy.
 - **Offline cache staleness:** the server is the source of truth, and data refetches on reconnect.
 - **Pexels relevance:** small destinations may get an off-target cover.
 - **AI cost with no revenue:** controlled by the rate limit, the spend limit and a Sentry volume alert.

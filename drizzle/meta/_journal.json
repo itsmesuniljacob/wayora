@@ -15,6 +15,27 @@
       "when": 1794228345868,
       "tag": "0001_late_skin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795008177905,
+      "tag": "0002_trips",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795010800107,
+      "tag": "0003_trip_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795010806151,
+      "tag": "0004_drop_imagekit_cover",
+      "breakpoints": true
     }
   ]
 }
