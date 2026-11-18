@@ -20,6 +20,20 @@
       }
     ],
     "@clerk/expo",
-    "expo-secure-store"
+    "expo-secure-store",
+    "expo-image",
+    "expo-router",
+    "expo-splash-screen",
+    "expo-status-bar",
+    "expo-web-browser",
+    "expo-maps",
+    [
+      "expo-build-properties",
+      {
+        "ios": {
+          "deploymentTarget": "18.0"
+        }
+      }
+    ]
   ]
 }

@@ -10,10 +10,10 @@
 - **Navigation:** native tabs only (see "Native tabs" below). Never JavaScript tabs.
 - **Auth:** Clerk (Apple, Google, email code; no passwords)
 - **Database:** Postgres hosted on Neon (serverless driver), accessed through Drizzle ORM. Schema and migrations are managed with Drizzle; no raw SQL outside migrations.
-- **Image optimization:** ImageKit (URL-based transforms: `w`, `h`, `q-auto`, `f-auto`). Cover photos come from Pexels and are uploaded to ImageKit.
+- **Image optimization:** ImageKit web proxy (URL transforms: `w`, `h`, `fo-auto`, `f-auto`). Trip photos come from Unsplash and are hotlinked, never uploaded (Unsplash API terms); without the proxy they load from Unsplash's CDN. Always show "Photo by X on Unsplash".
 - **Background jobs:** Inngest. Long-running work such as trip generation never runs inside an API route.
 - **Error tracking and monitoring:** Sentry (app, API routes, Inngest functions)
-- **AI:** Claude via the Anthropic SDK (server-side only)
+- **AI:** OpenAI `gpt-4o` via the OpenAI SDK (server-side only), structured outputs validated with Zod
 - **Maps:** Apple Maps via `expo-maps` (no Google Maps Platform APIs)
 - **Data fetching:** TanStack Query (persisted cache)
 - Package manager: npm
@@ -27,7 +27,7 @@
 
 ```bash
 npx expo install <package>  # ALWAYS use for app deps — resolves SDK-compatible versions
-npm install <package>       # server-only packages only (Drizzle, Neon, Inngest, Anthropic SDK, Zod, ImageKit)
+npm install <package>       # server-only packages only (Drizzle, Neon, Inngest, OpenAI SDK, Zod, ImageKit)
 npx expo start              # dev server + API routes
 npx expo run:ios            # dev build
 npx expo lint               # lint
@@ -75,7 +75,7 @@ The same goes for Clerk, Inngest, Drizzle, Neon, ImageKit and Sentry: read curre
 ## Project structure
 
 - `src/app/` — routes only (`_layout.tsx` = navigators, `api/**+api.ts` = API routes)
-- `src/server/` — server-only code (db, repositories, Inngest, Claude, Pexels). Never import it from client code.
+- `src/server/` — server-only code (db, repositories, Inngest, LLM, Pexels). Never import it from client code.
 - `src/components/`, `src/hooks/`, `src/lib/` — client code
 - `src/shared/` — Zod schemas and types used by both app and server
 - Import alias: `@/*` → `src/*`
