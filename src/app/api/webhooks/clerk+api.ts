@@ -1,6 +1,7 @@
 import { verifyWebhook } from "@clerk/backend/webhooks";
 
 import { inngest } from "@/server/inngest/client";
+import { errorMeta } from "@/server/log";
 import {
   CLERK_USER_CREATED_EVENT,
   CLERK_USER_DELETED_EVENT,
@@ -10,7 +11,7 @@ import {
 } from "@/shared/clerk-user-event";
 
 // Returns an error response when enqueueing fails, so Clerk (Svix) retries the
-// webhook. Logs only the error message, never the event payload.
+// webhook. Logs only safe error metadata, never the message or event payload.
 const sendEvent = async (
   name: string,
   data: ClerkUserEventData | ClerkUserDeletedEventData,
@@ -19,11 +20,7 @@ const sendEvent = async (
     await inngest.send({ name, data });
     return null;
   } catch (error) {
-    console.error(
-      "Failed to enqueue Clerk event",
-      name,
-      error instanceof Error ? error.message : "unknown error",
-    );
+    console.error("Failed to enqueue Clerk event", { event: name, ...errorMeta(error) });
     return Response.json({ error: "Failed to enqueue event" }, { status: 500 });
   }
 };

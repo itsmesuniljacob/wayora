@@ -1,0 +1,12 @@
+@@ -120,1 +120,1 @@
+-              <ChoicePill key={b} label={b} grow selected={budget === b} onPress={() => setBudget(b)} />
++              <ChoicePill key={b} label={b} grow selected={budget === b} onPress={() => { setBudget(b); }} />
+@@ -139,1 +139,1 @@
+-              onPress={() => setTravelers((t) => Math.max(1, t - 1))}
++              onPress={() => { setTravelers((t) => Math.max(1, t - 1)); }}
+@@ -146,1 +146,1 @@
+-              onPress={() => setTravelers((t) => Math.min(12, t + 1))}
++              onPress={() => { setTravelers((t) => Math.min(12, t + 1)); }}
+@@ -332,1 +332,1 @@
+-              <ChoicePill key={p} label={p} grow selected={pace === p} onPress={() => setPace(p)} />
++              <ChoicePill key={p} label={p} grow selected={pace === p} onPress={() => { setPace(p); }} />

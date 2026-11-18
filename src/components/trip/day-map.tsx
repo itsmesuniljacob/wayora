@@ -57,7 +57,7 @@ export function DayMap({
     <View
       className="overflow-hidden rounded-[22px] border border-ink/5 bg-surface"
       style={{ height: MAP_HEIGHT, boxShadow: "0 4px 16px rgba(16, 24, 64, 0.08)" }}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      onLayout={(e) => { setWidth(e.nativeEvent.layout.width); }}
       accessibilityLabel={`Map of day ${day.dayIndex + 1} with ${pins.length} stops`}
     >
       {width > 0 ? (

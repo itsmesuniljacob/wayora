@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { errorMeta } from "@/server/log";
 import type { Photo } from "@/shared/trip";
 
 // Server-only. Destination photos come from Unsplash search. Images are
@@ -69,7 +70,7 @@ export async function searchDestinationPhotos(
       downloadLocations: results.map((r) => r.links.download_location),
     };
   } catch (error) {
-    console.error("Unsplash search failed", error instanceof Error ? error.message : "unknown error");
+    console.error("Unsplash search failed", errorMeta(error));
     return { photos: [], downloadLocations: [] };
   }
 }

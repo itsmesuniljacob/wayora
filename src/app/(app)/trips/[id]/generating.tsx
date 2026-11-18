@@ -171,8 +171,8 @@ function RotatingTip({ tips }: { tips: string[] }) {
   const [tip, setTip] = useState(0);
 
   useEffect(() => {
-    const timer = setInterval(() => setTip((t) => (t + 1) % tips.length), 3500);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => { setTip((t) => (t + 1) % tips.length); }, 3500);
+    return () => { clearInterval(timer); };
   }, [tips]);
 
   return (

@@ -101,7 +101,7 @@ function TripContent({
 
   const showMore = () =>
     ActionSheetIOS.showActionSheetWithOptions({ options: ["Share trip", "Cancel"], cancelButtonIndex: 1 }, (index) => {
-      if (index === 0) Share.share({ message: shareText(trip, title) });
+      if (index === 0) void Share.share({ message: shareText(trip, title) });
     });
 
   return (
@@ -157,7 +157,7 @@ function TripContent({
               expanded={expandedDayId === day.id}
               highlightedItemId={highlightedItemId}
               money={money}
-              onToggle={() => toggleDay(day.id)}
+              onToggle={() => { toggleDay(day.id); }}
             />
           ))}
         </View>

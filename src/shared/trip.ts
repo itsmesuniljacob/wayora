@@ -187,6 +187,24 @@ export type TripDto = {
   completedAt: string | null;
 };
 
+/** A row in the Trips list (`GET /api/trips`). */
+export type TripSummaryDto = {
+  id: string;
+  status: TripStatus;
+  destination: string;
+  destinationName: string | null;
+  country: string | null;
+  days: number;
+  travelers: number;
+  budgetTier: BudgetTier;
+  currency: string;
+  coverPhoto: Photo | null;
+  /** Estimated trip total (activities + hotels + food + transport). */
+  total: number;
+  isFavorite: boolean;
+  createdAt: string;
+};
+
 export type MeDto = {
   id: string;
   email: string;

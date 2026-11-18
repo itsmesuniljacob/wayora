@@ -146,7 +146,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [x] In one transaction, insert the trip, a `generations` row and a `usage_events` row
   - [x] Send `trip/generate.requested`
   - [x] Return `tripId`
-- [ ] `GET /api/trips` (favorites first), `GET /api/trips/[id]` (with days, items, recommendations, computed totals) ✓ done
+- [x] `GET /api/trips` (favorites first), `GET /api/trips/[id]` (with days, items, recommendations, computed totals)
 - [ ] `PATCH /api/trips/[id]` (favorite), `DELETE /api/trips/[id]`
 - [ ] Item routes:
   - [ ] `POST /api/trips/[id]/items` (add a custom item)
@@ -204,10 +204,11 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] Loading, empty, error and offline states; dark mode check
 - [ ] **Assistant tab:** placeholder only. Scope to be decided: "AI chat" is listed under Out of v1
 - [ ] **Trips tab:**
-  - [ ] Cover cards (destination, days, travelers, tier, total)
-  - [ ] Generating and failed badges, favorites first
-  - [ ] Pull to refresh, swipe to delete with confirmation
-  - [ ] Empty state
+  - [x] Cover cards (destination, days, travelers, tier, total); completed trips open the detail, pending/generating/failed open the status screen
+  - [x] Generating and failed badges, favorites first (list polls while a trip is generating)
+  - [x] Pull to refresh
+  - [ ] Swipe to delete with confirmation (needs `DELETE /api/trips/[id]`)
+  - [x] Loading, empty and error states
 - [ ] **Plan a trip screen** (`/plan`, stack screen over the tabs):
   - [x] UI: AI assistant intro, "Where to?" field, date range calendar (today preselected, no past dates), budget pills, travelers stepper, interest chips, travel pace pills, pinned "Generate My Trip" button (enabled once destination and both dates are set)
   - [x] Validation with the shared Zod schema (max 14 days, max 5 interests) and inline errors

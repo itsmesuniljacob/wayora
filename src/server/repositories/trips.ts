@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/server/db";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/server/db/schema";
 import { ApiError } from "@/server/http";
 import { getUsage, uncountGeneration } from "@/server/repositories/usage";
-import { type TripDto, type TripInput, tripLength } from "@/shared/trip";
+import { type TripDto, type TripInput, type TripSummaryDto, tripLength } from "@/shared/trip";
 
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -88,6 +88,39 @@ export async function failTripAndGeneration(
       .returning({ id: generations.id });
     // Only refund once, and never for a generation that already completed.
     if (generation) await uncountGeneration(generationId, tx);
+  });
+}
+
+/** All of the user's trips, any status: favorites first, then newest first. */
+export async function listTripsForUser(userId: string): Promise<TripSummaryDto[]> {
+  const activities = sql<number>`coalesce((
+    select sum(${itineraryItems.estCost}) from ${itineraryItems} where ${itineraryItems.tripId} = ${trips.id}
+  ), 0)`.mapWith(Number);
+
+  const rows = await db
+    .select({
+      id: trips.id,
+      status: trips.status,
+      destination: trips.destinationInput,
+      destinationName: trips.destinationName,
+      country: trips.country,
+      days: trips.days,
+      travelers: trips.travelers,
+      budgetTier: trips.budgetTier,
+      currency: trips.currency,
+      coverPhoto: trips.coverPhoto,
+      costBreakdown: trips.costBreakdown,
+      activities,
+      isFavorite: trips.isFavorite,
+      createdAt: trips.createdAt,
+    })
+    .from(trips)
+    .where(eq(trips.userId, userId))
+    .orderBy(desc(trips.isFavorite), desc(trips.createdAt));
+
+  return rows.map(({ costBreakdown, activities, createdAt, ...trip }) => {
+    const { hotels = 0, food = 0, transport = 0 } = costBreakdown ?? {};
+    return { ...trip, total: activities + hotels + food + transport, createdAt: createdAt.toISOString() };
   });
 }
 

@@ -1,10 +1,17 @@
 import { requireUserId } from "@/server/auth";
 import { ApiError, parseJson, withApi } from "@/server/http";
 import { inngest } from "@/server/inngest/client";
+import { errorMeta } from "@/server/log";
 import { TRIP_GENERATE_REQUESTED_EVENT, type TripGenerateRequestedData } from "@/server/inngest/events";
-import { createTrip, failTripAndGeneration } from "@/server/repositories/trips";
+import { createTrip, failTripAndGeneration, listTripsForUser } from "@/server/repositories/trips";
 import { getUser } from "@/server/repositories/users";
 import { isPastStart, tripInputSchema } from "@/shared/trip";
+
+/** The signed-in user's trips (any status), favorites first. */
+export const GET = withApi(async (request) => {
+  const userId = await requireUserId(request);
+  return Response.json({ trips: await listTripsForUser(userId) });
+});
 
 /** Starts a trip generation. Returns 202 with the new trip's id. */
 export const POST = withApi(async (request) => {
@@ -27,7 +34,7 @@ export const POST = withApi(async (request) => {
   try {
     await inngest.send({ name: TRIP_GENERATE_REQUESTED_EVENT, data });
   } catch (error) {
-    console.error("Failed to enqueue trip generation", { tripId }, error instanceof Error ? error.message : "");
+    console.error("Failed to enqueue trip generation", { tripId, ...errorMeta(error) });
     await failTripAndGeneration(tripId, generationId, {
       code: "enqueue_failed",
       message: "We couldn't start planning your trip. Please try again.",
