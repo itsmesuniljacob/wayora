@@ -7,6 +7,9 @@
 @@ -146,1 +146,1 @@
 -              onPress={() => setTravelers((t) => Math.min(12, t + 1))}
 +              onPress={() => { setTravelers((t) => Math.min(12, t + 1)); }}
-@@ -332,1 +332,1 @@
+@@ -158,1 +158,1 @@
+-                onPress={() => toggleInterest(i)}
++                onPress={() => { toggleInterest(i); }}
+@@ -167,1 +167,1 @@
 -              <ChoicePill key={p} label={p} grow selected={pace === p} onPress={() => setPace(p)} />
 +              <ChoicePill key={p} label={p} grow selected={pace === p} onPress={() => { setPace(p); }} />

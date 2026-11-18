@@ -101,7 +101,7 @@ export default function PlanDetailsScreen() {
   const createTrip = useCreateTrip();
 
   const clearError = (key: keyof FieldErrors) =>
-    setErrors((current) => (current[key] || current.form ? { ...current, [key]: undefined, form: undefined } : current));
+    { setErrors((current) => (current[key] || current.form ? { ...current, [key]: undefined, form: undefined } : current)); };
 
   const toggleInterest = (interest: string) => {
     clearError("interests");
@@ -270,7 +270,7 @@ export default function PlanDetailsScreen() {
                 label={b.label}
                 grow
                 selected={budget === b.value}
-                onPress={() => setBudget(b.value)}
+                onPress={() => { setBudget(b.value); }}
               />
             ))}
           </View>
@@ -290,14 +290,14 @@ export default function PlanDetailsScreen() {
               label="Remove traveler"
               tint={ink}
               disabled={travelers <= 1}
-              onPress={() => changeTravelers(Math.max(1, travelers - 1))}
+              onPress={() => { changeTravelers(Math.max(1, travelers - 1)); }}
             />
             <StepperButton
               icon="plus"
               label="Add traveler"
               tint={ink}
               disabled={travelers >= MAX_TRAVELERS}
-              onPress={() => changeTravelers(Math.min(MAX_TRAVELERS, travelers + 1))}
+              onPress={() => { changeTravelers(Math.min(MAX_TRAVELERS, travelers + 1)); }}
             />
           </View>
           <View className="flex-row gap-2.5">
@@ -307,7 +307,7 @@ export default function PlanDetailsScreen() {
                 label={t.label}
                 grow
                 selected={travelerType === t.value}
-                onPress={() => chooseTravelerType(t.value)}
+                onPress={() => { chooseTravelerType(t.value); }}
               />
             ))}
           </View>
@@ -334,7 +334,7 @@ export default function PlanDetailsScreen() {
                 label={p.label}
                 grow
                 selected={pace === p.value}
-                onPress={() => setPace(p.value)}
+                onPress={() => { setPace(p.value); }}
               />
             ))}
           </View>

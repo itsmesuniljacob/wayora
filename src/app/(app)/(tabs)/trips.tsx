@@ -24,7 +24,7 @@ export default function TripsScreen() {
   // Native tabs stay mounted: refresh a stale list whenever the tab comes back into view.
   useFocusEffect(
     useCallback(() => {
-      queryClient.refetchQueries({ queryKey: queryKeys.tripList, stale: true });
+      void queryClient.refetchQueries({ queryKey: queryKeys.tripList, stale: true });
     }, [queryClient]),
   );
 

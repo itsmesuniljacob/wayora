@@ -62,8 +62,7 @@ export function useCreateTrip() {
     mutationFn: (input: TripInput) => api<{ tripId: string }>("/api/trips", { method: "POST", body: input }),
     // Quota changes whether the request succeeded (used) or was refused (fresh reset time).
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.me });
-      queryClient.invalidateQueries({ queryKey: queryKeys.tripList });
-    },
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tripList });    },
   });
 }
