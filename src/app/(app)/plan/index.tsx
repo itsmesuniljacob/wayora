@@ -12,6 +12,7 @@ import { PrimaryButton } from "@/components/plan/primary-button";
 import { useThemeColor } from "@/hooks/use-theme-color";
 import { useCreateTrip, useMe } from "@/hooks/use-trips";
 import { ApiRequestError } from "@/lib/api";
+import { fromIsoDate } from "@/lib/format";
 import "@/lib/interop";
 import {
   type BudgetTier,
@@ -49,12 +50,6 @@ const TRAVELER_TYPES: { value: TravelerType; label: string }[] = [
 const cardShadow = { boxShadow: "0 4px 16px rgba(16, 24, 64, 0.06)" };
 
 type FieldErrors = Partial<Record<"destination" | "dates" | "interests" | "notes" | "form", string>>;
-
-/** Local Date from YYYY-MM-DD. */
-const fromIsoDate = (iso: string) => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
 
 /** Reads "Use these inputs again" / "Try again" values passed as `?prefill=<json>`. */
 function readPrefill(raw: string | undefined): Partial<TripInput> {

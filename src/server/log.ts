@@ -9,8 +9,8 @@ export function errorMeta(error: unknown): { name: string; code?: string; status
 
   // Drizzle wraps driver errors (Neon's carries the SQLSTATE in `code`) in `cause`.
   const source: unknown = "code" in error ? error : error.cause;
-  const code = pick(source, "code");
-  const status = pick(error, "status") ?? pick(source, "status");
+  const code = asCoded(source).code;
+  const status = asCoded(error).status ?? asCoded(source).status;
 
   return {
     name: error.constructor.name || error.name,
@@ -19,8 +19,6 @@ export function errorMeta(error: unknown): { name: string; code?: string; status
   };
 }
 
-function pick(value: unknown, key: "code" | "status"): unknown {
-  return typeof value === "object" && value !== null && key in value
-    ? (value as Record<typeof key, unknown>)[key]
-    : undefined;
-}
+type Coded = { code?: unknown; status?: unknown };
+
+const asCoded = (value: unknown): Coded => (typeof value === "object" && value !== null ? value : {});

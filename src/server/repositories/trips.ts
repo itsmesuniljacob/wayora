@@ -30,10 +30,11 @@ export async function createTrip(userId: string, input: TripInput, currency: str
       throw new ApiError(409, "generation_in_progress", "You already have a trip being planned. Wait for it to finish.");
     }
     if (usage.remaining <= 0) {
+      const when = usage.resetAt ? ` You can plan another at ${formatTime(usage.resetAt)}.` : "";
       throw new ApiError(
         429,
         "rate_limited",
-        `You've planned ${usage.limit} trips in the last 24 hours. You can plan another at ${formatTime(usage.resetAt!)}.`,
+        `You've planned ${usage.limit} trips in the last 24 hours.${when}`,
         { resetAt: usage.resetAt },
       );
     }
@@ -55,11 +56,13 @@ export async function createTrip(userId: string, input: TripInput, currency: str
         notes: input.notes || null,
       })
       .returning({ id: trips.id });
+    if (!trip) throw new Error("Trip insert returned no row");
 
     const [generation] = await tx
       .insert(generations)
       .values({ userId, tripId: trip.id, input })
       .returning({ id: generations.id });
+    if (!generation) throw new Error("Generation insert returned no row");
 
     await tx.insert(usageEvents).values({ userId, generationId: generation.id });
 

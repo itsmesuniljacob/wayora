@@ -7,10 +7,15 @@ export function formatMoney(amount: number, currency: string): string {
   }
 }
 
+/** Local Date from a YYYY-MM-DD string (no timezone shift). */
+export function fromIsoDate(isoDate: string): Date {
+  const [y = 1970, m = 1, d = 1] = isoDate.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 /** "Mon, Nov 18" for a YYYY-MM-DD date (no timezone shift). */
 export function formatDay(isoDate: string): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  return fromIsoDate(isoDate).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
 /** "Destination, Country" once resolved, else the user's text. */

@@ -11,7 +11,10 @@ import { ApiRequestError } from "@/lib/api";
 import { tripPlaceLabel } from "@/lib/format";
 import type { ProgressStep } from "@/shared/trip";
 
-const STEPS: { label: string; icon: SFSymbol; tips: string[] }[] = [
+type Step = { label: string; icon: SFSymbol; tips: string[] };
+type StepIndex = 0 | 1 | 2;
+
+const STEPS: [Step, Step, Step] = [
   {
     label: "Discovering places",
     icon: "magnifyingglass",
@@ -29,7 +32,7 @@ const STEPS: { label: string; icon: SFSymbol; tips: string[] }[] = [
   },
 ];
 
-const STEP_INDEX: Record<ProgressStep, number> = {
+const STEP_INDEX: Record<ProgressStep, StepIndex> = {
   queued: 0,
   resolving_destination: 0,
   planning_trip: 0,
@@ -71,7 +74,9 @@ export default function GeneratingScreen() {
       ) : !trip.data ? (
         <LoadError
           notFound={trip.error instanceof ApiRequestError && trip.error.status === 404}
-          onRetry={() => trip.refetch()}
+          onRetry={() => {
+            void trip.refetch();
+          }}
           onHome={() => router.replace("/")}
         />
       ) : trip.data.status === "failed" ? (
@@ -93,7 +98,7 @@ export default function GeneratingScreen() {
   );
 }
 
-function Progress({ title, stepIndex, offline }: { title: string; stepIndex: number; offline: boolean }) {
+function Progress({ title, stepIndex, offline }: { title: string; stepIndex: StepIndex; offline: boolean }) {
   const primary = useThemeColor("primary");
   const tertiary = useThemeColor("ink-tertiary");
 
@@ -177,7 +182,7 @@ function RotatingTip({ tips }: { tips: string[] }) {
 
   return (
     <Text accessibilityLiveRegion="polite" className="text-center text-[17px] font-medium text-primary">
-      {tips[tip]}
+      {tips.at(tip)}
     </Text>
   );
 }

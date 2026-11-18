@@ -69,7 +69,9 @@ export default function TripsScreen() {
           <Text className="text-center text-[20px] font-bold text-ink">Couldn’t load your trips</Text>
           <Text className="text-center text-[16px] text-ink-tertiary">Check your connection and try again.</Text>
         </View>
-        <PrimaryButton label="Retry" onPress={() => list.refetch()} />
+        <PrimaryButton label="Retry" onPress={() => {
+            void list.refetch();
+          }} />
       </View>
     );
   } else {

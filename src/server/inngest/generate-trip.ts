@@ -24,15 +24,28 @@ import { TRIP_GENERATE_REQUESTED_EVENT, tripGenerateRequestedSchema } from "./ev
 const DAYS_PER_BATCH = 4;
 const DESTINATION_NOT_FOUND = "destination_not_found";
 
-const USER_MESSAGES: Record<string, string> = {
-  [DESTINATION_NOT_FOUND]: "We couldn't find that destination. Check the spelling and try again.",
-  [AI_UNAVAILABLE]: "Trip planning is temporarily unavailable. Please try again later.",
-  generation_failed: "Something went wrong while planning your trip. Please try again.",
+const FAILURES = {
+  destinationNotFound: {
+    code: DESTINATION_NOT_FOUND,
+    message: "We couldn't find that destination. Check the spelling and try again.",
+  },
+  aiUnavailable: {
+    code: AI_UNAVAILABLE,
+    message: "Trip planning is temporarily unavailable. Please try again later.",
+  },
+  generic: {
+    code: "generation_failed",
+    message: "Something went wrong while planning your trip. Please try again.",
+  },
 };
 
 /** Maps the final error to a known code; anything unexpected is generic. */
-const failureCode = (message: string) =>
-  message === DESTINATION_NOT_FOUND || message === AI_UNAVAILABLE ? message : "generation_failed";
+const failureFor = (message: string) =>
+  message === DESTINATION_NOT_FOUND
+    ? FAILURES.destinationNotFound
+    : message === AI_UNAVAILABLE
+      ? FAILURES.aiUnavailable
+      : FAILURES.generic;
 
 const setProgress = (tripId: string, progressStep: ProgressStep) =>
   db.update(trips).set({ progressStep }).where(eq(trips.id, tripId));
@@ -61,8 +74,8 @@ export const generateTrip = inngest.createFunction(
       const parsed = tripGenerateRequestedSchema.safeParse(event.data.event.data);
       if (!parsed.success) return;
       const { tripId, generationId } = parsed.data;
-      const code = failureCode(error.message);
-      await failTripAndGeneration(tripId, generationId, { code, message: USER_MESSAGES[code] });
+      const { code, message } = failureFor(error.message);
+      await failTripAndGeneration(tripId, generationId, { code, message });
       // Sentry for server code lands in Phase 9; log ids only, never inputs or prompts.
       console.error("Trip generation failed", { tripId, generationId, code });
     },
@@ -161,12 +174,13 @@ export const generateTrip = inngest.createFunction(
       const query = [destination.name, destination.country].filter(Boolean).join(" ");
       const { photos: found, downloadLocations } = await searchDestinationPhotos(query, trip.days + 1);
       if (!found.length) return { cover: null, days: [] as (Photo | null)[] };
-      await trackPhotoUse(downloadLocations[0]);
+      const firstDownload = downloadLocations[0];
+      if (firstDownload) await trackPhotoUse(firstDownload);
       // Day i gets photo i+1; with fewer results, reuse them in order.
       const days = Array.from({ length: trip.days }, (_, i) =>
-        found.length > 1 ? found[1 + (i % (found.length - 1))] : found[0],
+        found.length > 1 ? (found[1 + (i % (found.length - 1))] ?? null) : (found[0] ?? null),
       );
-      return { cover: found[0], days };
+      return { cover: found[0] ?? null, days };
     });
 
     // Step 6: save everything in one transaction and complete the trip.
@@ -190,16 +204,18 @@ export const generateTrip = inngest.createFunction(
               dayIndex: i,
               date: addDays(trip.startDate, i),
               title: title.trim(),
-              photo: photos.days[i] ?? null,
+              photo: photos.days.at(i) ?? null,
             })),
           )
           .returning({ id: tripDays.id, dayIndex: tripDays.dayIndex });
         const dayIdByIndex = new Map(dayRows.map((d) => [d.dayIndex, d.id]));
 
-        const itemRows = days.flatMap((day) =>
-          day.items.map((item, position) => ({
+        const itemRows = days.flatMap((day) => {
+          const dayId = dayIdByIndex.get(day.dayNumber - 1);
+          if (!dayId) throw new Error("Inserted day row is missing");
+          return day.items.map((item, position) => ({
             tripId,
-            dayId: dayIdByIndex.get(day.dayNumber - 1)!,
+            dayId,
             position,
             time: cleanTime(item.time),
             title: item.title.trim(),
@@ -208,8 +224,8 @@ export const generateTrip = inngest.createFunction(
             estCost: cleanCost(item.estCost),
             source: "ai" as const,
             ...checkPin(item, center),
-          })),
-        );
+          }));
+        });
         if (itemRows.length) await tx.insert(itineraryItems).values(itemRows);
 
         const recRows = [

@@ -33,20 +33,29 @@ export function useApi() {
   return useCallback(
     async <T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
       const token = await getToken();
-      let response: Response;
-      try {
-        response = await fetch(`${apiBaseUrl()}${path}`, {
-          method: init.method ?? "GET",
-          headers: {
-            Accept: "application/json",
-            ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-        });
-      } catch {
-        throw new ApiRequestError(0, null);
+      // `path` is always one of our own routes. Resolving it against the API base and
+      // checking the origin means an absolute URL can never receive the session token.
+      const base = new URL(apiBaseUrl());
+      const url = new URL(path, base);
+      const allowedOrigins = new Set([base.origin]);
+
+      let response: Response | null = null;
+      if (allowedOrigins.has(url.origin)) {
+        try {
+          response = await fetch(url.toString(), {
+            method: init.method ?? "GET",
+            headers: {
+              Accept: "application/json",
+              ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+          });
+        } catch {
+          response = null;
+        }
       }
+      if (!response) throw new ApiRequestError(0, null);
 
       const json: unknown = await response.json().catch(() => null);
       if (!response.ok) {

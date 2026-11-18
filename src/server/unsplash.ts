@@ -8,8 +8,21 @@ import type { Photo } from "@/shared/trip";
 // ImageKit web proxy, falling back to Unsplash's own CDN.
 
 const API = "https://api.unsplash.com";
+const API_ORIGIN = new URL(API).origin;
+/** The only hosts a request carrying the Unsplash access key may go to. */
+const ALLOWED_HOSTS = new Set([new URL(API).host]);
 const MAX_PER_PAGE = 30;
 const UTM = "utm_source=wayora&utm_medium=referral";
+
+/** The access key is only ever sent to Unsplash's API host, never to a URL taken from a response. */
+function isUnsplashApiUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === API_ORIGIN;
+  } catch {
+    return false;
+  }
+}
 
 const searchSchema = z.object({
   results: z.array(
@@ -18,7 +31,7 @@ const searchSchema = z.object({
       blur_hash: z.string().nullable().optional(),
       alt_description: z.string().nullable().optional(),
       user: z.object({ name: z.string(), links: z.object({ html: z.url() }) }),
-      links: z.object({ html: z.url(), download_location: z.url() }),
+      links: z.object({ html: z.url(), download_location: z.url().refine(isUnsplashApiUrl) }),
     }),
   ),
 });
@@ -27,6 +40,14 @@ const withUtm = (url: string) => `${url}${url.includes("?") ? "&" : "?"}${UTM}`;
 
 function headers(accessKey: string) {
   return { Authorization: `Client-ID ${accessKey}`, "Accept-Version": "v1" };
+}
+
+/** `fetch` for Unsplash's API: refuses any other host, so the key can't be sent elsewhere. */
+async function unsplashFetch(url: URL, accessKey: string, timeoutMs: number): Promise<Response> {
+  if (url.protocol === "https:" && ALLOWED_HOSTS.has(url.host)) {
+    return fetch(url, { headers: headers(accessKey), signal: AbortSignal.timeout(timeoutMs) });
+  }
+  throw new Error("Blocked a request to a non-Unsplash host");
 }
 
 /**
@@ -41,18 +62,17 @@ export async function searchDestinationPhotos(
   const accessKey = process.env.UNSPLASH_ACCESS_KEY;
   if (!accessKey) return { photos: [], downloadLocations: [] };
 
-  const params = new URLSearchParams({
+  // Fixed host and path; the destination text only ever becomes a query-string value.
+  const searchUrl = new URL("/search/photos", API_ORIGIN);
+  searchUrl.search = new URLSearchParams({
     query,
     orientation: "landscape",
     content_filter: "high",
     per_page: String(Math.min(MAX_PER_PAGE, Math.max(1, count))),
-  });
+  }).toString();
 
   try {
-    const response = await fetch(`${API}/search/photos?${params}`, {
-      headers: headers(accessKey),
-      signal: AbortSignal.timeout(10_000),
-    });
+    const response = await unsplashFetch(searchUrl, accessKey, 10_000);
     if (!response.ok) {
       console.error("Unsplash search failed", { status: response.status });
       return { photos: [], downloadLocations: [] };
@@ -81,8 +101,6 @@ export async function searchDestinationPhotos(
  */
 export async function trackPhotoUse(downloadLocation: string): Promise<void> {
   const accessKey = process.env.UNSPLASH_ACCESS_KEY;
-  if (!accessKey) return;
-  await fetch(downloadLocation, { headers: headers(accessKey), signal: AbortSignal.timeout(5_000) }).catch(
-    () => undefined,
-  );
+  if (!accessKey || !isUnsplashApiUrl(downloadLocation)) return;
+  await unsplashFetch(new URL(downloadLocation), accessKey, 5_000).catch(() => undefined);
 }

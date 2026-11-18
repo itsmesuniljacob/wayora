@@ -107,7 +107,9 @@ export default function AuthScreen() {
             icon={<SymbolView name="apple.logo" size={24} tintColor="#FFFFFF" />}
             loading={pending === "apple"}
             disabled={pending !== null}
-            onPress={() => signIn("apple")}
+            onPress={() => {
+              void signIn("apple");
+            }}
           />
           <AuthButton
             label="Continue with Google"
@@ -116,7 +118,9 @@ export default function AuthScreen() {
             icon={<Image source={googleIcon} className="h-6 w-6" />}
             loading={pending === "google"}
             disabled={pending !== null}
-            onPress={() => signIn("google")}
+            onPress={() => {
+              void signIn("google");
+            }}
           />
         </View>
         <Text className="mt-[30px] text-center text-[11px] leading-[15px] text-white/90">

@@ -48,7 +48,9 @@ export default function TripDetailScreen() {
                 ? "This trip doesn’t exist anymore."
                 : "Couldn’t load your trip. Check your connection and try again."}
             </Text>
-            <PrimaryButton label="Retry" onPress={() => trip.refetch()} />
+            <PrimaryButton label="Retry" onPress={() => {
+                void trip.refetch();
+              }} />
           </View>
         )}
       </PlainState>
@@ -60,7 +62,7 @@ export default function TripDetailScreen() {
       trip={trip.data}
       refreshing={trip.isRefetching}
       onRefresh={() => {
-        trip.refetch();
+        void trip.refetch();
       }}
       onBack={back}
     />
