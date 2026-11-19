@@ -158,7 +158,7 @@ export default function PlanDetailsScreen() {
 
     setErrors({});
     createTrip.mutate(result.data, {
-      onSuccess: ({ tripId }) => router.replace(`/trips/${tripId}/generating`),
+      onSuccess: ({ tripId }) => { router.replace(`/trips/${tripId}/generating`); },
       onError: (error) => {
         if (!(error instanceof ApiRequestError) || error.status === 0) {
           Alert.alert("Couldn't reach Wayora", "Check your connection and try again.");
@@ -189,7 +189,7 @@ export default function PlanDetailsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={() => router.back()}
+          onPress={() => { router.back(); }}
           className="absolute bottom-3 left-5 h-[36px] w-[36px] items-center justify-center rounded-full bg-surface active:opacity-70"
         >
           <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={ink} />

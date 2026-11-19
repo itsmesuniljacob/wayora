@@ -30,7 +30,7 @@ export default function TripDetailScreen() {
   const router = useRouter();
   const trip = useTrip(id);
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const back = () => { router.canGoBack() ? router.back() : router.replace("/"); };
 
   if (trip.data && trip.data.status !== "completed") {
     return <Redirect href={`/trips/${id}/generating`} />;
@@ -102,9 +102,9 @@ function TripContent({
   };
 
   const showMore = () =>
-    ActionSheetIOS.showActionSheetWithOptions({ options: ["Share trip", "Cancel"], cancelButtonIndex: 1 }, (index) => {
+    { ActionSheetIOS.showActionSheetWithOptions({ options: ["Share trip", "Cancel"], cancelButtonIndex: 1 }, (index) => {
       if (index === 0) void Share.share({ message: shareText(trip, title) });
-    });
+    }); };
 
   return (
     <ScrollView

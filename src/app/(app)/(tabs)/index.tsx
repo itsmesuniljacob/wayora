@@ -37,7 +37,7 @@ export default function HomeScreen() {
     >
       <HomeHeader name={name} />
       <View className="gap-3.5 px-5">
-        <PlanBanner onPress={() => router.push("/plan")} />
+        <PlanBanner onPress={() => { router.push("/plan"); }} />
       </View>
       <View className="gap-3.5 px-5">
         <SectionHeader title="Your trips" actionLabel="See all" />

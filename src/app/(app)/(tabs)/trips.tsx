@@ -36,7 +36,7 @@ export default function TripsScreen() {
 
   // Completed trips open the detail; pending, generating and failed trips open the status screen.
   const open = (trip: TripSummaryDto) =>
-    router.push(trip.status === "completed" ? `/trips/${trip.id}` : `/trips/${trip.id}/generating`);
+    { router.push(trip.status === "completed" ? `/trips/${trip.id}` : `/trips/${trip.id}/generating`); };
 
   const header = (
     <View className="flex-row items-center justify-between pb-4 pt-2">
@@ -46,7 +46,7 @@ export default function TripsScreen() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Plan a trip"
-        onPress={() => router.push("/plan")}
+        onPress={() => { router.push("/plan"); }}
         className="h-[44px] w-[44px] items-center justify-center rounded-full bg-primary active:opacity-80"
       >
         <SymbolView name="plus" size={20} weight="semibold" tintColor="#FFFFFF" />
@@ -86,7 +86,7 @@ export default function TripsScreen() {
             Tell us where you’re going and we’ll plan it day by day.
           </Text>
         </View>
-        <PrimaryButton label="Plan a trip" icon="sparkles" onPress={() => router.push("/plan")} />
+        <PrimaryButton label="Plan a trip" icon="sparkles" onPress={() => { router.push("/plan"); }} />
       </View>
     );
   }
@@ -110,7 +110,7 @@ export default function TripsScreen() {
         </>
       }
       ListEmptyComponent={empty}
-      renderItem={({ item }) => <TripCoverCard trip={item} width={width - GUTTER * 2} onPress={() => open(item)} />}
+      renderItem={({ item }) => <TripCoverCard trip={item} width={width - GUTTER * 2} onPress={() => { open(item); }} />}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} />}
       showsVerticalScrollIndicator={false}
     />
