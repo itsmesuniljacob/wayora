@@ -52,7 +52,7 @@ export default function GeneratingScreen() {
     if (status === "completed") router.replace(`/trips/${id}`);
   }, [status, id, router]);
 
-  const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  const leave = () => { router.canGoBack() ? router.back() : router.replace("/"); };
 
   return (
     <View className="flex-1 bg-elevated" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
@@ -77,15 +77,15 @@ export default function GeneratingScreen() {
           onRetry={() => {
             void trip.refetch();
           }}
-          onHome={() => router.replace("/")}
+          onHome={() => { router.replace("/"); }}
         />
       ) : trip.data.status === "failed" ? (
         <Failed
           message={trip.data.error ?? "Something went wrong while planning your trip."}
           onTryAgain={() =>
-            router.replace({ pathname: "/plan", params: { prefill: JSON.stringify(trip.data.input) } })
+            { router.replace({ pathname: "/plan", params: { prefill: JSON.stringify(trip.data.input) } }); }
           }
-          onHome={() => router.replace("/")}
+          onHome={() => { router.replace("/"); }}
         />
       ) : (
         <Progress
