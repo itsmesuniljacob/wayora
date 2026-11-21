@@ -10,7 +10,7 @@
 - **Navigation:** native tabs only (see "Native tabs" below). Never JavaScript tabs.
 - **Auth:** Clerk (Apple, Google, email code; no passwords)
 - **Database:** Postgres hosted on Neon (serverless driver), accessed through Drizzle ORM. Schema and migrations are managed with Drizzle; no raw SQL outside migrations.
-- **Image optimization:** ImageKit web proxy (URL transforms: `w`, `h`, `fo-auto`, `f-auto`). Trip photos come from Unsplash and are hotlinked, never uploaded (Unsplash API terms); without the proxy they load from Unsplash's CDN. Always show "Photo by X on Unsplash".
+- **Image optimization:** ImageKit (URL transforms: `w`, `h`, `fo-auto`, `f-avif`; `f-avif` because apps may not send the `Accept` header that `f-auto` needs). Unsplash trip photos are hotlinked through the ImageKit web proxy, never uploaded (Unsplash API terms); without the proxy they load from Unsplash's CDN. Always show "Photo by X on Unsplash" when an Unsplash photo is shown. User-chosen trip covers are uploaded to ImageKit by the server (`src/server/imagekit.ts`, private key server-only), resized on upload, and replace the Unsplash cover.
 - **Background jobs:** Inngest. Long-running work such as trip generation never runs inside an API route.
 - **Error tracking and monitoring:** Sentry (app, API routes, Inngest functions)
 - **AI:** OpenAI `gpt-4o` via the OpenAI SDK (server-side only), structured outputs validated with Zod

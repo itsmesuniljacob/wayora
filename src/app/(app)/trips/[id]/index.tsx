@@ -3,14 +3,12 @@ import { type SFSymbol, SymbolView } from "expo-symbols";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import {
-  ActionSheetIOS,
   ActivityIndicator,
   Pressable,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   ScrollView,
   type ScrollViewInstance,
-  Share,
   Text,
   View,
 } from "react-native";
@@ -21,6 +19,8 @@ import { DayMap } from "@/components/trip/day-map";
 import { DayRow } from "@/components/trip/day-row";
 import { TripHero } from "@/components/trip/trip-hero";
 import { useThemeColor } from "@/hooks/use-theme-color";
+import { useChangeTripCover } from "@/hooks/use-change-trip-cover";
+import { useConfirmDeleteTrip } from "@/hooks/use-confirm-delete-trip";
 import { useTrip } from "@/hooks/use-trips";
 import { ApiRequestError } from "@/lib/api";
 import { formatDay, formatMoney, tripPlaceLabel } from "@/lib/format";
@@ -114,10 +114,8 @@ function TripContent({
     setExpandedDayId((current) => (current === dayId ? null : dayId));
   };
 
-  const showMore = () =>
-    { ActionSheetIOS.showActionSheetWithOptions({ options: ["Share trip", "Cancel"], cancelButtonIndex: 1 }, (index) => {
-      if (index === 0) void Share.share({ message: shareText(trip, title) });
-    }); };
+  const { confirmDelete, deleting } = useConfirmDeleteTrip(onBack);
+  const cover = useChangeTripCover(trip.id);
 
   return (
     <View className="flex-1 bg-canvas">
@@ -135,10 +133,14 @@ function TripContent({
       >
         <TripHero
           photo={trip.coverPhoto}
+          customCoverUrl={trip.customCoverUrl}
+          onChangeCover={() => { void cover.pickAndUpload(); }}
+          changingCover={cover.uploading}
           location={tripPlaceLabel(trip)}
           title={title}
           onBack={onBack}
-          onMore={showMore}
+          onDelete={() => { confirmDelete(trip.id, title); }}
+          deleting={deleting}
         />
 
         <View className="px-3.5 pt-2.5">
@@ -288,18 +290,6 @@ function usePullToRefresh(
       if (!refreshing && e.nativeEvent.contentOffset.y <= -threshold) onRefresh();
     },
   };
-}
-
-/** Plain-text summary for the share sheet. */
-function shareText(trip: TripDto, title: string): string {
-  const lines = [`${title} (${tripPlaceLabel(trip)})`, `${formatDay(trip.input.startDate)} – ${formatDay(trip.input.endDate)}`, ""];
-  for (const day of trip.itinerary) {
-    lines.push(`Day ${day.dayIndex + 1}: ${day.title}`);
-    for (const item of day.items) lines.push(`  ${item.time ? `${item.time} ` : ""}${item.title}`);
-    lines.push("");
-  }
-  lines.push(`Estimated total: ${formatMoney(trip.totals.total, trip.currency)}`, "Planned with Wayora");
-  return lines.join("\n");
 }
 
 function PlainState({ onBack, children }: { onBack: () => void; children: ReactNode }) {

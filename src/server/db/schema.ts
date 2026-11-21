@@ -71,6 +71,9 @@ export const generationStatusEnum = pgEnum("generation_status", [
 
 const money = (name: string) => numeric(name, { precision: 12, scale: 2, mode: "number" });
 
+/** A user-uploaded cover stored in ImageKit (resized on upload). */
+export type CustomCover = { fileId: string; url: string; width: number | null; height: number | null };
+
 export const trips = pgTable(
   "trips",
   {
@@ -106,6 +109,8 @@ export const trips = pgTable(
     costBreakdown: jsonb("cost_breakdown").$type<CostBreakdown>(),
 
     coverPhoto: jsonb("cover_photo").$type<Photo>(),
+    /** A photo the user uploaded to ImageKit; replaces `coverPhoto` when set. */
+    customCover: jsonb("custom_cover").$type<CustomCover>(),
 
     isFavorite: boolean("is_favorite").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

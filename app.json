@@ -28,6 +28,14 @@
     "expo-web-browser",
     "expo-maps",
     [
+      "expo-image-picker",
+      {
+        "photosPermission": "Wayora uses your photo library so you can choose a cover photo for a trip.",
+        "cameraPermission": false,
+        "microphonePermission": false
+      }
+    ],
+    [
       "expo-build-properties",
       {
         "ios": {

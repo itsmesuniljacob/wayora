@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/server/db";
 import {
+  type CustomCover,
   generations,
   itineraryItems,
   recommendations,
@@ -112,6 +113,7 @@ export async function listTripsForUser(userId: string): Promise<TripSummaryDto[]
       budgetTier: trips.budgetTier,
       currency: trips.currency,
       coverPhoto: trips.coverPhoto,
+      customCover: trips.customCover,
       costBreakdown: trips.costBreakdown,
       activities,
       isFavorite: trips.isFavorite,
@@ -121,10 +123,59 @@ export async function listTripsForUser(userId: string): Promise<TripSummaryDto[]
     .where(eq(trips.userId, userId))
     .orderBy(desc(trips.isFavorite), desc(trips.createdAt));
 
-  return rows.map(({ costBreakdown, activities, createdAt, ...trip }) => {
+  return rows.map(({ costBreakdown, activities, createdAt, customCover, ...trip }) => {
     const { hotels = 0, food = 0, transport = 0 } = costBreakdown ?? {};
-    return { ...trip, total: activities + hotels + food + transport, createdAt: createdAt.toISOString() };
+    return {
+      ...trip,
+      customCoverUrl: customCover?.url ?? null,
+      total: activities + hotels + food + transport,
+      createdAt: createdAt.toISOString(),
+    };
   });
+}
+
+/**
+ * Deletes the owner's trip. Days, items and recommendations cascade; its
+ * generation history entry stays with `trip_id` set to null, and the quota
+ * ledger is untouched (deleting a trip doesn't give quota back).
+ *
+ * Returns "not_found" when it doesn't exist or belongs to someone else, and
+ * "in_progress" while it's still generating (the job is still writing to it).
+ * On "deleted", `customCoverFileId` is the ImageKit file the caller should remove.
+ */
+export async function deleteTripForUser(
+  userId: string,
+  tripId: string,
+): Promise<
+  { result: "deleted"; customCoverFileId: string | null } | { result: "not_found" } | { result: "in_progress" }
+> {
+  const owned = and(eq(trips.id, tripId), eq(trips.userId, userId));
+  const [trip] = await db.select({ status: trips.status }).from(trips).where(owned);
+  if (!trip) return { result: "not_found" };
+  if (trip.status === "pending" || trip.status === "generating") return { result: "in_progress" };
+
+  const [deleted] = await db.delete(trips).where(owned).returning({ customCover: trips.customCover });
+  if (!deleted) return { result: "not_found" };
+  return { result: "deleted", customCoverFileId: deleted.customCover?.fileId ?? null };
+}
+
+/** The owner's trip's current custom cover, or `undefined` when the trip isn't theirs or doesn't exist. */
+export async function getCustomCoverForUser(userId: string, tripId: string): Promise<CustomCover | null | undefined> {
+  const [trip] = await db
+    .select({ customCover: trips.customCover })
+    .from(trips)
+    .where(and(eq(trips.id, tripId), eq(trips.userId, userId)));
+  return trip ? trip.customCover : undefined;
+}
+
+/** Sets the owner's custom cover. Returns false when the trip is gone or isn't theirs. */
+export async function setCustomCoverForUser(userId: string, tripId: string, cover: CustomCover): Promise<boolean> {
+  const updated = await db
+    .update(trips)
+    .set({ customCover: cover })
+    .where(and(eq(trips.id, tripId), eq(trips.userId, userId)))
+    .returning({ id: trips.id });
+  return updated.length > 0;
 }
 
 /** The full trip for its owner, or null (also when it belongs to someone else). */
@@ -194,6 +245,7 @@ export async function getTripForUser(userId: string, tripId: string): Promise<Tr
     currency: trip.currency,
     summary: trip.summary,
     coverPhoto: trip.coverPhoto,
+    customCoverUrl: trip.customCover?.url ?? null,
     costBreakdown: trip.costBreakdown,
     totals: { activities, hotels, food, transport, total: activities + hotels + food + transport },
     itinerary,

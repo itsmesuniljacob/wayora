@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { PrimaryButton } from "@/components/plan/primary-button";
 import { useThemeColor } from "@/hooks/use-theme-color";
+import { useConfirmDeleteTrip } from "@/hooks/use-confirm-delete-trip";
 import { useTrip } from "@/hooks/use-trips";
 import { ApiRequestError } from "@/lib/api";
 import { tripPlaceLabel } from "@/lib/format";
@@ -46,6 +47,11 @@ export default function GeneratingScreen() {
   const insets = useSafeAreaInsets();
   const ink = useThemeColor("ink");
   const trip = useTrip(id, { poll: true });
+  // After deleting, return to where the user came from (usually the trips list).
+  const { confirmDelete, deleting } = useConfirmDeleteTrip(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/trips");
+  });
 
   const status = trip.data?.status;
   useEffect(() => {
@@ -89,6 +95,8 @@ export default function GeneratingScreen() {
             { router.replace({ pathname: "/plan", params: { prefill: JSON.stringify(trip.data.input) } }); }
           }
           onHome={() => { router.replace("/"); }}
+          onDelete={() => { confirmDelete(trip.data.id, `${trip.data.days} ${trip.data.days === 1 ? "day" : "days"} in ${tripPlaceLabel(trip.data)}`); }}
+          deleting={deleting}
         />
       ) : (
         <Progress
@@ -190,7 +198,19 @@ function RotatingTip({ tips }: { tips: string[] }) {
   );
 }
 
-function Failed({ message, onTryAgain, onHome }: { message: string; onTryAgain: () => void; onHome: () => void }) {
+function Failed({
+  message,
+  onTryAgain,
+  onHome,
+  onDelete,
+  deleting,
+}: {
+  message: string;
+  onTryAgain: () => void;
+  onHome: () => void;
+  onDelete: () => void;
+  deleting: boolean;
+}) {
   const error = useThemeColor("error");
   return (
     <View className="flex-1 justify-center gap-8 px-6 pb-16">
@@ -208,6 +228,23 @@ function Failed({ message, onTryAgain, onHome }: { message: string; onTryAgain: 
         <PrimaryButton label="Try again" onPress={onTryAgain} />
         <Pressable accessibilityRole="button" onPress={onHome} className="h-[44px] items-center justify-center active:opacity-70">
           <Text className="text-[16px] font-semibold text-primary">Back to Home</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete trip"
+          accessibilityState={{ disabled: deleting }}
+          disabled={deleting}
+          onPress={onDelete}
+          className="h-[44px] flex-row items-center justify-center gap-2 active:opacity-70"
+        >
+          {deleting ? (
+            <ActivityIndicator accessibilityLabel="Deleting trip" />
+          ) : (
+            <>
+              <SymbolView name="trash" size={15} weight="semibold" tintColor={error} />
+              <Text className="text-[16px] font-semibold text-error">Delete trip</Text>
+            </>
+          )}
         </Pressable>
       </View>
     </View>
