@@ -1,10 +1,8 @@
 import { type SFSymbol, SymbolView } from "expo-symbols";
-import * as WebBrowser from "expo-web-browser";
 import { Pressable, Text, View } from "react-native";
 
-import { TripPhoto } from "@/components/trip/trip-photo";
 import { useThemeColor } from "@/hooks/use-theme-color";
-import { formatDay } from "@/lib/format";
+import { formatDay, fromIsoDate } from "@/lib/format";
 import type { ItemCategory, TripDayDto } from "@/shared/trip";
 
 const CATEGORY_ICON: Record<ItemCategory, SFSymbol> = {
@@ -15,9 +13,13 @@ const CATEGORY_ICON: Record<ItemCategory, SFSymbol> = {
   other: "mappin",
 };
 
-const THUMB = { width: 100, height: 64 };
+/** "Thu 26" for the day badge. */
+const badgeDate = (isoDate: string) => {
+  const d = fromIsoDate(isoDate);
+  return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${d.getDate()}`;
+};
 
-/** Collapsible day card: photo, "Day N", title, stop summary; expands to the timeline. */
+/** Collapsible day card: "Day N" + date badge, title, stop summary; expands to the timeline. */
 export function DayRow({
   day,
   expanded,
@@ -43,16 +45,16 @@ export function DayRow({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`Day ${day.dayIndex + 1}, ${day.title}, ${stops.length} stops`}
+        accessibilityLabel={`Day ${day.dayIndex + 1}, ${formatDay(day.date)}, ${day.title}, ${stops.length} stops`}
         onPress={onToggle}
-        className="flex-row items-center active:opacity-80"
+        className="min-h-[64px] flex-row items-center py-2 pl-2 active:opacity-80"
       >
-        <TripPhoto photo={day.photo} {...THUMB} className="h-[64px] w-[100px] rounded-[14px]" />
         <View
-          className="ml-2.5 h-[26px] items-center justify-center rounded-full bg-elevated px-2.5"
-          style={{ boxShadow: "0 1px 4px rgba(16, 24, 64, 0.08)" }}
+          className="h-[48px] min-w-[56px] items-center justify-center rounded-[12px] bg-primary px-2"
+          style={{ boxShadow: "0 2px 6px rgba(10, 132, 255, 0.25)" }}
         >
-          <Text className="text-[14px] font-bold text-primary">Day {day.dayIndex + 1}</Text>
+          <Text className="text-[14px] font-bold text-white">Day {day.dayIndex + 1}</Text>
+          <Text className="text-[11px] font-medium text-white/85">{badgeDate(day.date)}</Text>
         </View>
         <View className="flex-1 gap-0.5 pl-3 pr-2">
           <Text className="text-[14px] font-bold text-ink" numberOfLines={1}>
@@ -85,8 +87,6 @@ function DayTimeline({
   const primary = useThemeColor("primary");
   return (
     <View className="gap-3 border-t border-ink/5 px-4 pb-4 pt-3.5">
-      <Text className="text-[13px] font-semibold text-ink-tertiary">{formatDay(day.date)}</Text>
-
       {day.items.map((item, i) => {
         const highlighted = item.id === highlightedItemId;
         return (
@@ -118,16 +118,6 @@ function DayTimeline({
         <Text className="text-[14px] text-ink-tertiary">Day total</Text>
         <Text className="text-[14px] font-semibold text-ink">{money(day.total)}</Text>
       </View>
-
-      {day.photo ? (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => day.photo && WebBrowser.openBrowserAsync(day.photo.photoUrl)}
-          className="self-start"
-        >
-          <Text className="text-[11px] text-ink-tertiary">Photo by {day.photo.photographer} on Unsplash</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
