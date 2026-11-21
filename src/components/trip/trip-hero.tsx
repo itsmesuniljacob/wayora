@@ -1,26 +1,33 @@
+import { Image } from "expo-image";
 import { SymbolView } from "expo-symbols";
 import * as WebBrowser from "expo-web-browser";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { TripPhoto } from "@/components/trip/trip-photo";
+import { useThemeColor } from "@/hooks/use-theme-color";
+import "@/lib/interop";
 import type { Photo } from "@/shared/trip";
 
-export const HERO_HEIGHT = 340;
+/** Hero height as a share of the screen, measured from the top edge (it sits under the status bar). */
+const HERO_SCREEN_SHARE = 0.4;
+
+const mapPinFill = require("../../../assets/images/map-pin-fill.svg");
+const wave = require("../../../assets/trip/hero-wave.svg");
 
 // Darkens the photo's top (for the buttons) and bottom (for the title).
 const scrim = {
   backgroundImage:
-    "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.6) 100%)",
+    "linear-gradient(180deg, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 45%, rgba(10,16,48,0.55) 100%)",
 };
 
 const textShadow = {
-  textShadowColor: "rgba(0,0,0,0.4)",
+  textShadowColor: "rgba(0,0,0,0.35)",
   textShadowOffset: { width: 0, height: 1 },
   textShadowRadius: 6,
 };
 
-/** Cover photo with back/more buttons, location, title and the Unsplash credit. */
+/** Cover photo with back/more buttons, location, title, the Unsplash credit and a wave edge. */
 export function TripHero({
   photo,
   location,
@@ -35,48 +42,59 @@ export function TripHero({
   onMore: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height: screenHeight } = useWindowDimensions();
+  const canvas = useThemeColor("canvas");
+  const height = Math.round(screenHeight * HERO_SCREEN_SHARE);
 
   return (
-    <View style={{ height: HERO_HEIGHT + insets.top }}>
-      <TripPhoto photo={photo} width={width} height={HERO_HEIGHT + insets.top} className="absolute inset-0" />
+    <View style={{ height }}>
+      <TripPhoto photo={photo} width={width} height={height} className="absolute inset-0" />
       <View className="absolute inset-0" style={scrim} pointerEvents="none" />
 
-      <View className="flex-row justify-between px-5" style={{ paddingTop: insets.top + 8 }}>
+      <View className="flex-row justify-between px-[13px]" style={{ paddingTop: insets.top + 2 }}>
         <CircleButton icon="chevron.left" label="Back" onPress={onBack} />
         <CircleButton icon="ellipsis" label="More options" onPress={onMore} />
       </View>
 
-      {/* Bottom padding leaves room for the content sheet's rounded top. */}
-      <View className="absolute inset-x-0 bottom-0 gap-1 px-6 pb-12">
-        <View className="flex-row items-center gap-1.5">
-          <SymbolView name="mappin.circle.fill" size={18} tintColor="#FFFFFF" />
-          <Text className="text-[17px] font-medium text-white" style={textShadow}>
+      <View className="absolute inset-x-0 bottom-[34px] gap-0.5 px-[19px]">
+        <View className="flex-row items-center gap-2">
+          <Image source={mapPinFill} tintColor="#FFFFFF" contentFit="contain" className="h-[17px] w-[14px]" />
+          <Text className="shrink text-[16px] font-medium text-white" style={textShadow} numberOfLines={1}>
             {location}
           </Text>
+          <View className="flex-1" />
+          {photo ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Photo by ${photo.photographer} on Unsplash`}
+              onPress={() => WebBrowser.openBrowserAsync(photo.photoUrl)}
+              hitSlop={8}
+              className="shrink-0"
+            >
+              <Text className="text-[10px] text-white/75">
+                Photo by {photo.photographer} on Unsplash
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
         <Text
           accessibilityRole="header"
-          className="text-[34px] font-bold leading-[40px] text-white"
+          className="text-[28px] font-bold leading-[34px] text-white"
           style={textShadow}
-          numberOfLines={2}
+          numberOfLines={1}
+          adjustsFontSizeToFit
         >
           {title}
         </Text>
-        {photo ? (
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={`Photo by ${photo.photographer} on Unsplash`}
-            onPress={() => WebBrowser.openBrowserAsync(photo.photoUrl)}
-            hitSlop={8}
-            className="self-start"
-          >
-            <Text className="text-[11px] text-white/80">
-              Photo by {photo.photographer} on Unsplash
-            </Text>
-          </Pressable>
-        ) : null}
       </View>
+
+      <Image
+        source={wave}
+        tintColor={canvas}
+        contentFit="fill"
+        className="absolute inset-x-0 -bottom-px h-[44px]"
+        accessibilityElementsHidden
+      />
     </View>
   );
 }
@@ -95,10 +113,10 @@ function CircleButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="h-[44px] w-[44px] items-center justify-center rounded-full bg-white active:opacity-80"
-      style={{ boxShadow: "0 4px 12px rgba(0,0,0,0.18)" }}
+      className="h-[34px] w-[34px] items-center justify-center rounded-full bg-white active:opacity-80"
+      style={{ boxShadow: "0 3px 10px rgba(0,0,0,0.15)" }}
     >
-      <SymbolView name={icon} size={18} weight="semibold" tintColor="#060810" />
+      <SymbolView name={icon} size={icon === "ellipsis" ? 15 : 15} weight="semibold" tintColor="#060810" />
     </Pressable>
   );
 }

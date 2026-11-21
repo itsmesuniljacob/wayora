@@ -52,7 +52,10 @@ export default function GeneratingScreen() {
     if (status === "completed") router.replace(`/trips/${id}`);
   }, [status, id, router]);
 
-  const leave = () => { router.canGoBack() ? router.back() : router.replace("/"); };
+  const leave = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
 
   return (
     <View className="flex-1 bg-elevated" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
