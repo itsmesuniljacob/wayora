@@ -21,7 +21,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 | Background jobs | Inngest (dev server locally); progress via polling |
 | AI | OpenAI `gpt-4o` via the OpenAI SDK (`src/server/llm.ts`), server-side only |
 | Maps | Apple Maps via `expo-maps` (`AppleMaps.View`), no API key. No Google Maps Platform APIs |
-| Images | Trip cover + one photo per day from Unsplash search (destination only), hotlinked, served through the ImageKit web proxy with transforms; Unsplash CDN fallback |
+| Images | Trip cover + one photo per day from Unsplash search (destination only), hotlinked, served through the ImageKit web proxy with transforms; Unsplash CDN fallback. Users can replace the cover with their own photo, uploaded to ImageKit |
 | Monitoring | Sentry (app, API routes, Inngest functions) |
 | API | Expo API routes (`src/app/api/**+api.ts`), served locally by `npx expo start` |
 | UI | iOS-native feel, Liquid Glass (`expo-glass-effect`, `@expo/ui`) on iOS 26 with blur fallback, SF Symbols, light + dark |
@@ -69,7 +69,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - Inputs: `travelers` 1–20, `traveler_type` enum, `interests` text[] ≤5, `budget_tier` enum, `pace` enum (`relaxed|balanced|fast`), `budget_amount` numeric null, `currency` char(3), `notes` ≤500 null
   - Generation: `status` (`pending|generating|completed|failed`), `progress_step` enum, `error`
   - Results: `summary`, `cost_breakdown` jsonb (hotels/food/transport)
-  - Cover: `cover_photo` jsonb (`url`, `blurHash`, `alt`, `photographer`, `photographerUrl`, `photoUrl`)
+  - Cover: `cover_photo` jsonb (`url`, `blurHash`, `alt`, `photographer`, `photographerUrl`, `photoUrl`); `custom_cover` jsonb (`fileId`, `url`, `width`, `height`) for a user-uploaded ImageKit cover, shown instead when set
   - Other: `is_favorite`, `created_at`, `completed_at`
 - `trip_days`: `id`, `trip_id` FK (cascade), `day_index`, `date`, `title`, `photo` jsonb null; unique on (trip_id, day_index)
 - `itinerary_items`: `id` uuid, `trip_id`, `day_id` FK (cascade), `position`, `time` HH:mm null, `title`, `description`, `category` (sight/food/activity/transport/other), `est_cost`, `source` (`ai|user`), `notes`, `lat`/`lng` null
@@ -90,7 +90,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [x] OpenAI API key (`OPENAI_API_KEY`)
 - [ ] OpenAI project spend limit
 - [x] Unsplash access key (demo app: 50 requests/hour; apply for production before launch); ImageKit account
-- [ ] ImageKit: add a Web Proxy origin to the URL endpoint, then set `EXPO_PUBLIC_IMAGEKIT_URL_ENDPOINT`
+- [x] ImageKit: add a Web Proxy origin to the URL endpoint, then set `EXPO_PUBLIC_IMAGEKIT_URL_ENDPOINT`
 - [x] Sentry org/project (DSN and auth token in `.env`)
 
 ## Phase 1 — Foundations
@@ -103,7 +103,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [x] App deps installed so far: Clerk, secure store, Sentry, NativeWind, expo-image, expo-symbols, expo-glass-effect
 - [ ] Remaining app deps with `npx expo install`: expo-maps, TanStack Query + persister, date picker, etc.
 - [x] Server packages installed: Drizzle, Neon, Inngest; Svix not needed (`verifyWebhook` from `@clerk/backend`)
-- [ ] Still to install with npm: ImageKit (OpenAI SDK and Zod are installed)
+- [x] Installed with npm: ImageKit (`@imagekit/nodejs`), OpenAI SDK, Zod
 - [x] `.env` (git-ignored) + `.env.example`; `EXPO_PUBLIC_*` only for client-safe values. Currently set: Clerk publishable key, Sentry DSN and auth token; add the rest as each integration lands
 - [x] Configurable API base URL (localhost for the simulator, LAN IP for a phone)
 - [x] Dev build via `npx expo run:ios`
@@ -189,9 +189,10 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [x] `src/server/unsplash.ts`: one search per trip for "<destination> <country>" (landscape, high content filter); first result is the cover, the rest go to days; trigger `download_location` for the cover
 - [x] Store the photo (raw URL, blurhash, credit) on the trip and each day; never upload (Unsplash requires hotlinking)
 - [x] Fall back to a gradient on any failure
-- [x] `src/lib/images.ts` URL builder: ImageKit web proxy (`w`, `h`, `fo-auto`, `f-auto`), falling back to Unsplash CDN params when unset or on load error
+- [x] `src/lib/images.ts` URL builder: ImageKit web proxy (`w`, `h`, `fo-auto`, `f-avif`), falling back to Unsplash CDN params when unset or on load error
 - [x] Blurhash placeholder while loading (`expo-image`)
-- [x] Show "Photo by X on Unsplash" (linked) on the hero and expanded days
+- [x] Show "Photo by X on Unsplash" (linked) on the hero (hidden when a custom cover is shown)
+- [x] Custom cover: camera button on the trip hero opens the photo library (`expo-image-picker`); `POST /api/trips/[id]/cover` (owner only, JPEG/PNG/HEIC/WebP ≤ 10 MB) uploads to ImageKit with a pre-transformation (`w-2000,h-2000,c-at_max,q-80`), stores `custom_cover`, and deletes the previous file
 
 ## Phase 7 — App UI
 
@@ -207,7 +208,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [x] Cover cards (destination, days, travelers, tier, total); completed trips open the detail, pending/generating/failed open the status screen
   - [x] Generating and failed badges, favorites first (list polls while a trip is generating)
   - [x] Pull to refresh
-  - [ ] Swipe to delete with confirmation (needs `DELETE /api/trips/[id]`)
+  - [ ] Swipe to delete with confirmation (`DELETE /api/trips/[id]` exists)
   - [x] Loading, empty and error states
 - [ ] **Plan a trip screen** (`/plan`, stack screen over the tabs):
   - [x] UI: AI assistant intro, "Where to?" field, date range calendar (today preselected, no past dates), budget pills, travelers stepper, interest chips, travel pace pills, pinned "Generate My Trip" button (enabled once destination and both dates are set)
@@ -221,10 +222,10 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [x] Failure state with "Try again" (new trip from the same inputs)
 - [x] Replace with `/trips/[id]` when the trip completes; opening a still-generating trip resumes this screen
 - [ ] **Trip detail:**
-  - [x] Hero with credit and share (text summary via the share sheet, from the ••• menu)
+  - [x] Hero with credit, change-cover (camera) and delete (trash, native confirmation; `DELETE /api/trips/[id]`, also from the failed-trip screen). Share was dropped with the ••• menu
   - [ ] Favorite
   - [x] Summary, stats (days, travelers, per-person budget) and total cost
-  - [x] Days as collapsible rows with photo, stop count and dates (per the design, instead of tabs)
+  - [x] Days as collapsible rows with a "Day N" + date badge, stop count and stops preview (instead of tabs)
   - [ ] Per-day Apple Map:
     - [x] Numbered item pins (hotel and restaurant pins still to do)
     - [x] Tapping a pin expands the day and highlights its item

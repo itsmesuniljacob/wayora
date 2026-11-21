@@ -179,6 +179,8 @@ export type TripDto = {
   currency: string;
   summary: string | null;
   coverPhoto: Photo | null;
+  /** ImageKit URL of a user-uploaded cover; shown instead of `coverPhoto` when set. */
+  customCoverUrl: string | null;
   costBreakdown: CostBreakdown | null;
   totals: { activities: number; hotels: number; food: number; transport: number; total: number };
   itinerary: TripDayDto[];
@@ -199,6 +201,8 @@ export type TripSummaryDto = {
   budgetTier: BudgetTier;
   currency: string;
   coverPhoto: Photo | null;
+  /** ImageKit URL of a user-uploaded cover; shown instead of `coverPhoto` when set. */
+  customCoverUrl: string | null;
   /** Estimated trip total (activities + hotels + food + transport). */
   total: number;
   isFavorite: boolean;

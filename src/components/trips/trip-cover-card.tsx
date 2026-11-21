@@ -48,7 +48,13 @@ export function TripCoverCard({
       className="overflow-hidden rounded-[24px] bg-surface active:opacity-90"
       style={[{ height: CARD_HEIGHT }, cardShadow]}
     >
-      <TripPhoto photo={trip.coverPhoto} width={width} height={CARD_HEIGHT} className="absolute inset-0" />
+      <TripPhoto
+        photo={trip.coverPhoto}
+        customUrl={trip.customCoverUrl}
+        width={width}
+        height={CARD_HEIGHT}
+        className="absolute inset-0"
+      />
       <View pointerEvents="none" className="absolute inset-0" style={scrim} />
 
       {trip.isFavorite ? (
@@ -57,7 +63,8 @@ export function TripCoverCard({
         </View>
       ) : null}
 
-      {trip.coverPhoto ? (
+      {/* Unsplash credit only when its photo is the one shown (not the user's own cover). */}
+      {trip.coverPhoto && !trip.customCoverUrl ? (
         <Text className="absolute right-3 top-3 text-[11px] text-white/80" numberOfLines={1}>
           Photo by {trip.coverPhoto.photographer} on Unsplash
         </Text>

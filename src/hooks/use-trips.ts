@@ -66,3 +66,19 @@ export function useCreateTrip() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.tripList });    },
   });
 }
+
+/**
+ * Deletes a trip and refreshes the list. The trip's own cache entry is left to
+ * expire once its screen closes; removing it while the screen is still open
+ * would make it refetch the deleted trip (404).
+ */
+export function useDeleteTrip() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<null>(`/api/trips/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tripList });
+    },
+  });
+}
