@@ -1,12 +1,15 @@
+import { Image } from "expo-image";
 import { type SFSymbol, SymbolView } from "expo-symbols";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import {
   ActionSheetIOS,
   ActivityIndicator,
   Pressable,
-  RefreshControl,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
+  type ScrollViewInstance,
   Share,
   Text,
   View,
@@ -21,7 +24,10 @@ import { useThemeColor } from "@/hooks/use-theme-color";
 import { useTrip } from "@/hooks/use-trips";
 import { ApiRequestError } from "@/lib/api";
 import { formatDay, formatMoney, tripPlaceLabel } from "@/lib/format";
+import "@/lib/interop";
 import type { RecommendationDto, TripDto } from "@/shared/trip";
+
+const genie = require("../../../../../assets/trip/genie.png");
 
 const cardShadow = { boxShadow: "0 4px 16px rgba(16, 24, 64, 0.06)" };
 
@@ -30,7 +36,10 @@ export default function TripDetailScreen() {
   const router = useRouter();
   const trip = useTrip(id);
 
-  const back = () => { router.canGoBack() ? router.back() : router.replace("/"); };
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  };
 
   if (trip.data && trip.data.status !== "completed") {
     return <Redirect href={`/trips/${id}/generating`} />;
@@ -81,10 +90,14 @@ function TripContent({
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const primary = useThemeColor("primary");
+  const spinnerGrey = useThemeColor("ink-tertiary");
   const [selectedDayId, setSelectedDayId] = useState(trip.itinerary[0]?.id ?? null);
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const pull = usePullToRefresh(refreshing, onRefresh, scrollRef);
 
   const money = (n: number) => formatMoney(n, trip.currency);
   const place = trip.destinationName ?? trip.input.destination;
@@ -107,97 +120,174 @@ function TripContent({
     }); };
 
   return (
-    <ScrollView
-      className="flex-1 bg-canvas"
-      contentInsetAdjustmentBehavior="never"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFFFFF" />}
-      showsVerticalScrollIndicator={false}
-    >
-      <TripHero
-        photo={trip.coverPhoto}
-        location={tripPlaceLabel(trip)}
-        title={title}
-        onBack={onBack}
-        onMore={showMore}
-      />
+    <View className="flex-1 bg-canvas">
+      <ScrollView
+        ref={scrollRef}
+        className="flex-1"
+        onScroll={pull.onScroll}
+        onScrollEndDrag={pull.onScrollEndDrag}
+        scrollEventThrottle={16}
+        contentInset={{ top: pull.insetTop }}
+        contentInsetAdjustmentBehavior="never"
+        // Extra room so the last content can scroll clear of the floating genie.
+        contentContainerStyle={{ paddingBottom: insets.bottom + 112 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <TripHero
+          photo={trip.coverPhoto}
+          location={tripPlaceLabel(trip)}
+          title={title}
+          onBack={onBack}
+          onMore={showMore}
+        />
 
-      <View className="-mt-8 gap-7 rounded-t-[32px] bg-canvas px-5 pt-6">
-        <View className="flex-row">
-          <Stat icon="calendar" value={`${trip.days} ${trip.days === 1 ? "day" : "days"}`} label="Duration" tint={primary} />
-          <Stat icon="person.2" value={String(trip.input.travelers)} label="Travelers" tint={primary} />
-          <Stat icon="wallet.bifold" value={money(perPerson)} label={"per person\nBudget"} tint={primary} />
-        </View>
-
-        <View className="gap-1">
-          <Text accessibilityRole="header" className="text-[28px] font-bold text-ink">
-            Itinerary
-          </Text>
-          <Text className="text-[16px] text-ink-tertiary">
-            Your day-by-day plan · {formatDay(trip.input.startDate)} – {formatDay(trip.input.endDate)}
-          </Text>
-        </View>
-
-        {trip.summary ? <Text className="-mt-3 text-[15px] leading-[21px] text-ink-secondary">{trip.summary}</Text> : null}
-
-        {selectedDay ? (
-          <DayMap
-            day={selectedDay}
-            destination={destination}
-            onPinPress={(itemId) => {
-              setExpandedDayId(selectedDay.id);
-              setHighlightedItemId(itemId);
-            }}
-          />
-        ) : null}
-
-        <View className="-mt-2 gap-3">
-          {trip.itinerary.map((day) => (
-            <DayRow
-              key={day.id}
-              day={day}
-              expanded={expandedDayId === day.id}
-              highlightedItemId={highlightedItemId}
-              money={money}
-              onToggle={() => { toggleDay(day.id); }}
-            />
-          ))}
-        </View>
-
-        {hotels.length ? (
-          <Section title="Where to stay">
-            {hotels.map((rec) => (
-              <RecommendationRow key={rec.id} rec={rec} icon="bed.double.fill" money={money} />
-            ))}
-          </Section>
-        ) : null}
-
-        {restaurants.length ? (
-          <Section title="Where to eat">
-            {restaurants.map((rec) => (
-              <RecommendationRow key={rec.id} rec={rec} icon="fork.knife" money={money} />
-            ))}
-          </Section>
-        ) : null}
-
-        <Section title="Estimated expenses">
-          <View className="gap-3 rounded-[20px] border border-ink/5 bg-elevated p-4" style={cardShadow}>
-            <CostRow label="Activities" value={money(trip.totals.activities)} />
-            <CostRow label="Hotels" value={money(trip.totals.hotels)} />
-            <CostRow label="Food" value={money(trip.totals.food)} />
-            <CostRow label="Transport" value={money(trip.totals.transport)} />
-            <View className="h-px bg-ink/10" />
-            <CostRow label="Total" value={money(trip.totals.total)} strong />
-            <CostRow label="Per person" value={money(perPerson)} />
+        <View className="px-3.5 pt-2.5">
+          <View className="flex-row px-[13px]">
+            <Stat icon="calendar" value={`${trip.days} ${trip.days === 1 ? "day" : "days"}`} label="Duration" tint={primary} />
+            <Stat icon="person.2" value={String(trip.input.travelers)} label="Travelers" tint={primary} />
+            <Stat icon="wallet.bifold" value={money(perPerson)} label={"per person\nBudget"} tint={primary} />
           </View>
-        </Section>
 
-        <Text className="text-center text-[13px] leading-[18px] text-ink-tertiary">
-          Plans, prices and locations are AI-generated estimates. Check opening hours and prices before you go.
-        </Text>
-      </View>
-    </ScrollView>
+          <View className="mt-[22px] gap-0.5 pl-[1px]">
+            <Text accessibilityRole="header" className="text-[26px] font-bold leading-[31px] text-ink">
+              Itinerary
+            </Text>
+            <Text className="text-[14px] text-ink-secondary/70">Your day-by-day plan</Text>
+          <Text className="text-[13px] font-medium text-ink-tertiary">
+            {formatDay(trip.input.startDate)} – {formatDay(trip.input.endDate)}
+          </Text>
+          </View>
+
+          {selectedDay ? (
+            <View className="mt-3.5">
+              <DayMap
+                day={selectedDay}
+                destination={destination}
+                onPinPress={(itemId) => {
+                  setExpandedDayId(selectedDay.id);
+                  setHighlightedItemId(itemId);
+                }}
+              />
+            </View>
+          ) : null}
+
+          <View className="mt-[15px] gap-2">
+            {trip.itinerary.map((day) => (
+              <DayRow
+                key={day.id}
+                day={day}
+                expanded={expandedDayId === day.id}
+                highlightedItemId={highlightedItemId}
+                money={money}
+                onToggle={() => { toggleDay(day.id); }}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View className="mt-8 gap-7 px-5">
+          {trip.summary ? (
+            <Section title="Overview">
+              <Text className="text-[15px] leading-[21px] text-ink-secondary">{trip.summary}</Text>
+            </Section>
+          ) : null}
+
+          {hotels.length ? (
+            <Section title="Where to stay">
+              {hotels.map((rec) => (
+                <RecommendationRow key={rec.id} rec={rec} icon="bed.double.fill" money={money} />
+              ))}
+            </Section>
+          ) : null}
+
+          {restaurants.length ? (
+            <Section title="Where to eat">
+              {restaurants.map((rec) => (
+                <RecommendationRow key={rec.id} rec={rec} icon="fork.knife" money={money} />
+              ))}
+            </Section>
+          ) : null}
+
+          <Section title="Estimated expenses">
+            <View className="gap-3 rounded-[20px] border border-ink/5 bg-elevated p-4" style={cardShadow}>
+              <CostRow label="Activities" value={money(trip.totals.activities)} />
+              <CostRow label="Hotels" value={money(trip.totals.hotels)} />
+              <CostRow label="Food" value={money(trip.totals.food)} />
+              <CostRow label="Transport" value={money(trip.totals.transport)} />
+              <View className="h-px bg-ink/10" />
+              <CostRow label="Total" value={money(trip.totals.total)} strong />
+              <CostRow label="Per person" value={money(perPerson)} />
+            </View>
+          </Section>
+
+          <Text className="text-center text-[13px] leading-[18px] text-ink-tertiary">
+            Plans, prices and locations are AI-generated estimates. Check opening hours and prices before you go.
+          </Text>
+        </View>
+      </ScrollView>
+
+      {pull.showSpinner ? (
+        <View className="absolute inset-x-0 items-center" style={{ top: pull.spinnerTop }} pointerEvents="none">
+          <ActivityIndicator color={spinnerGrey} accessibilityLabel="Refreshing trip" />
+        </View>
+      ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ask Wayora Genie"
+        onPress={() => { router.navigate("/assistant"); }}
+        className="absolute right-3 active:opacity-80"
+        style={{ bottom: insets.bottom + 12 }}
+        hitSlop={6}
+      >
+        <Image
+          source={genie}
+          contentFit="contain"
+          className="h-[93px] w-[72px]"
+          accessibilityIgnoresInvertColors
+        />
+      </Pressable>
+    </View>
   );
+}
+
+/** Height of the gap held below the status bar while refreshing. */
+const REFRESH_GAP = 36;
+
+/**
+ * Pull-to-refresh that leaves the hero photo as is: releasing past the status
+ * bar plus REFRESH_GAP refreshes, and while refreshing the page is held down
+ * by REFRESH_GAP below the status bar so a spinner can run in that gap.
+ * (The native RefreshControl draws its spinner under the status bar here.)
+ */
+function usePullToRefresh(
+  refreshing: boolean,
+  onRefresh: () => void,
+  scrollRef: RefObject<ScrollViewInstance | null>,
+) {
+  const insets = useSafeAreaInsets();
+  const offsetY = useRef(0);
+  const [armed, setArmed] = useState(false);
+  const threshold = insets.top + REFRESH_GAP;
+
+  // When the refresh ends, slide the page back up if it's still held down.
+  useEffect(() => {
+    if (!refreshing && offsetY.current < 0) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [refreshing, scrollRef]);
+
+  return {
+    insetTop: refreshing ? threshold : 0,
+    showSpinner: refreshing || armed,
+    spinnerTop: insets.top + (REFRESH_GAP - 20) / 2,
+    onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offsetY.current = e.nativeEvent.contentOffset.y;
+      const past = offsetY.current <= -threshold;
+      if (past !== armed) setArmed(past);
+    },
+    onScrollEndDrag: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (!refreshing && e.nativeEvent.contentOffset.y <= -threshold) onRefresh();
+    },
+  };
 }
 
 /** Plain-text summary for the share sheet. */
@@ -234,14 +324,14 @@ function PlainState({ onBack, children }: { onBack: () => void; children: ReactN
 
 function Stat({ icon, value, label, tint }: { icon: SFSymbol; value: string; label: string; tint: string }) {
   return (
-    <View className="flex-1 items-center gap-1.5">
-      <View className="mb-1 h-[58px] w-[58px] items-center justify-center rounded-full bg-primary/10">
-        <SymbolView name={icon} size={26} tintColor={tint} />
+    <View className="flex-1 items-center">
+      <View className="mb-[7px] h-[46px] w-[46px] items-center justify-center rounded-full bg-primary/10">
+        <SymbolView name={icon} size={22} tintColor={tint} />
       </View>
-      <Text className="text-[20px] font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit>
+      <Text className="text-[19px] font-bold text-ink" numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Text>
-      <Text className="text-center text-[14px] leading-[17px] text-ink-tertiary">{label}</Text>
+      <Text className="text-center text-[14px] leading-[16px] text-ink-secondary/70">{label}</Text>
     </View>
   );
 }

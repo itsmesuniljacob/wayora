@@ -15,8 +15,7 @@ const CATEGORY_ICON: Record<ItemCategory, SFSymbol> = {
   other: "mappin",
 };
 
-const THUMB = { width: 104, height: 84 };
-const cardShadow = { boxShadow: "0 4px 16px rgba(16, 24, 64, 0.06)" };
+const THUMB = { width: 100, height: 64 };
 
 /** Collapsible day card: photo, "Day N", title, stop summary; expands to the timeline. */
 export function DayRow({
@@ -32,7 +31,7 @@ export function DayRow({
   money: (n: number) => string;
   onToggle: () => void;
 }) {
-  const tertiary = useThemeColor("ink-tertiary");
+  const ink = useThemeColor("ink");
   const stops = day.items.filter((item) => item.category !== "transport");
   const preview = stops
     .slice(0, 3)
@@ -40,7 +39,7 @@ export function DayRow({
     .join(", ");
 
   return (
-    <View className="overflow-hidden rounded-[20px] border border-ink/5 bg-elevated" style={cardShadow}>
+    <View className="overflow-hidden rounded-[14px] border border-primary-deep/5 bg-primary-deep/[0.06]">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -48,21 +47,24 @@ export function DayRow({
         onPress={onToggle}
         className="flex-row items-center active:opacity-80"
       >
-        <TripPhoto photo={day.photo} {...THUMB} className="h-[84px] w-[104px]" />
-        <View className="ml-3 rounded-full bg-primary/10 px-2.5 py-1">
+        <TripPhoto photo={day.photo} {...THUMB} className="h-[64px] w-[100px] rounded-[14px]" />
+        <View
+          className="ml-2.5 h-[26px] items-center justify-center rounded-full bg-elevated px-2.5"
+          style={{ boxShadow: "0 1px 4px rgba(16, 24, 64, 0.08)" }}
+        >
           <Text className="text-[14px] font-bold text-primary">Day {day.dayIndex + 1}</Text>
         </View>
-        <View className="flex-1 gap-0.5 px-3 py-2">
-          <Text className="text-[15px] font-bold text-ink" numberOfLines={1}>
+        <View className="flex-1 gap-0.5 pl-3 pr-2">
+          <Text className="text-[14px] font-bold text-ink" numberOfLines={1}>
             {day.title}
           </Text>
-          <Text className="text-[13px] text-ink-tertiary" numberOfLines={1}>
+          <Text className="text-[12px] text-ink-secondary/70" numberOfLines={1}>
             {stops.length} {stops.length === 1 ? "stop" : "stops"}
-            {preview ? ` · ${preview}` : ""}
+            {preview ? `  •  ${preview}` : ""}
           </Text>
         </View>
-        <View className="pr-4">
-          <SymbolView name={expanded ? "chevron.up" : "chevron.down"} size={14} weight="semibold" tintColor={tertiary} />
+        <View className="pr-3.5">
+          <SymbolView name={expanded ? "chevron.up" : "chevron.down"} size={13} weight="semibold" tintColor={ink} />
         </View>
       </Pressable>
 
