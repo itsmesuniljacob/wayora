@@ -51,6 +51,7 @@ export const STEP_INDEX: Record<ProgressStep, StepIndex> = {
 export function PlanningProgress({ title, stepIndex, offline }: { title: string; stepIndex: StepIndex; offline: boolean }) {
   const primary = useThemeColor("primary");
   const tertiary = useThemeColor("ink-tertiary");
+  const current = STEPS.at(stepIndex) ?? STEPS[0];
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // The illustration starts 14% down the screen, whatever the device's safe area.
@@ -70,7 +71,7 @@ export function PlanningProgress({ title, stepIndex, offline }: { title: string;
       <View
         className="mt-[45px] flex-row items-start justify-center"
         accessible
-        accessibilityLabel={`Step ${stepIndex + 1} of ${STEPS.length}: ${STEPS[stepIndex].label}`}
+        accessibilityLabel={`Step ${stepIndex + 1} of ${STEPS.length}: ${current.label}`}
       >
         {STEPS.map((step, i) => {
           const done = i < stepIndex;
@@ -112,7 +113,7 @@ export function PlanningProgress({ title, stepIndex, offline }: { title: string;
           <Text className="text-center text-[17px] font-medium text-primary-deep">Waiting for a connection…</Text>
         ) : (
           // Keyed by step so the rotation restarts at that step's first tip.
-          <RotatingTip key={stepIndex} tips={STEPS[stepIndex].tips} />
+          <RotatingTip key={stepIndex} tips={current.tips} />
         )}
       </View>
     </View>
