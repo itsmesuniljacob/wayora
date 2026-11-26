@@ -157,7 +157,12 @@ export const generateTrip = inngest.createFunction(
           schema: daysSchema,
           name: "trip_days",
           system: PLANNER_SYSTEM,
-          prompt: daysPrompt(promptTrip, overview.data.dayTitles, dayNumbers),
+          prompt: daysPrompt(
+            promptTrip,
+            overview.data.dayTitles,
+            dayNumbers,
+            overview.data.restaurants.map((r) => r.name),
+          ),
         });
         const returned = data.days.map((d) => d.dayNumber).sort((a, b) => a - b);
         if (returned.join() !== dayNumbers.join() || data.days.some((d) => d.items.length === 0)) {
@@ -192,6 +197,11 @@ export const generateTrip = inngest.createFunction(
       const { hotels, restaurants, costBreakdown, summary, dayTitles } = overview.data;
 
       await db.transaction(async (tx) => {
+        // Lock the trip so it can't be expired while saving.
+        const [current] = await tx.select({ status: trips.status }).from(trips).where(eq(trips.id, tripId)).for("update");
+        if (current?.status === "completed") return; // an earlier attempt already saved it
+        if (current?.status !== "generating") throw new NonRetriableError("Trip is missing or already finished");
+
         // A retried save starts clean.
         await tx.delete(tripDays).where(eq(tripDays.tripId, tripId));
         await tx.delete(recommendations).where(eq(recommendations.tripId, tripId));

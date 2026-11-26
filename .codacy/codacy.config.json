@@ -6,8 +6,8 @@
     "organization": "itsmesuniljacob",
     "repositoryId": "933437",
     "repositoryName": "wayora",
-    "createdAt": "2026-11-19T05:30:40.980Z",
-    "updatedAt": "2026-11-19T05:30:40.980Z",
+    "createdAt": "2026-11-26T14:30:11.444Z",
+    "updatedAt": "2026-11-26T14:30:11.444Z",
     "languages": [
       "CSS",
       "Javascript",
@@ -4957,38 +4957,6 @@
         },
         {
           "patternId": "PMD_category_java_performance_StringToString"
-        }
-      ]
-    },
-    {
-      "toolId": "TSQLLint",
-      "patterns": [
-        {
-          "patternId": "TSQLLint_full-text"
-        },
-        {
-          "patternId": "TSQLLint_upper-lower"
-        },
-        {
-          "patternId": "TSQLLint_unicode-string"
-        },
-        {
-          "patternId": "TSQLLint_linked-server"
-        },
-        {
-          "patternId": "TSQLLint_data-compression"
-        },
-        {
-          "patternId": "TSQLLint_set-quoted-identifier"
-        },
-        {
-          "patternId": "TSQLLint_cross-database-transaction"
-        },
-        {
-          "patternId": "TSQLLint_non-sargable"
-        },
-        {
-          "patternId": "TSQLLint_disallow-cursors"
         }
       ]
     },

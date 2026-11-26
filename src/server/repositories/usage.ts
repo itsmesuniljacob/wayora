@@ -7,10 +7,11 @@ import { DAILY_GENERATION_LIMIT, type Usage } from "@/shared/trip";
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * An in-progress generation older than this is treated as stuck (e.g. the
- * Inngest dev server wasn't running) and no longer blocks new trips.
+ * An in-progress generation started before this is treated as stuck (e.g. the
+ * Inngest dev server wasn't running): it no longer blocks new trips, and
+ * `expireStaleGenerations` marks it failed.
  */
-const IN_FLIGHT_STALE = sql`now() - interval '30 minutes'`;
+export const STALE_BEFORE = sql`now() - interval '30 minutes'`;
 
 /**
  * Rolling 24h quota from the internal ledger. Failed generations are stored with
@@ -37,7 +38,7 @@ export async function getUsage(userId: string, q: Db | Tx = db): Promise<Usage> 
       and(
         eq(generations.userId, userId),
         eq(generations.status, "in_progress"),
-        gt(generations.startedAt, IN_FLIGHT_STALE),
+        gt(generations.startedAt, STALE_BEFORE),
       ),
     )
     .limit(1);

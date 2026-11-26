@@ -78,11 +78,17 @@ Plan the overall trip:
 - restaurants: four to six options, with the typical cost of one meal for the group.
 - costBreakdown: total hotels, food and local transport for the whole trip and group.`;
 
-export const daysPrompt = (trip: PromptTrip, dayTitles: string[], dayNumbers: number[]) => `${tripContext(trip)}
+export const daysPrompt = (
+  trip: PromptTrip,
+  dayTitles: string[],
+  dayNumbers: number[],
+  suggestedRestaurants: string[],
+) => `${tripContext(trip)}
 
 The trip's day themes are:
 ${dayTitles.map((title, i) => `Day ${i + 1}: ${title}`).join("\n")}
 
 Write the detailed itinerary for days ${dayNumbers.join(", ")} only, returning exactly ${dayNumbers.length} day objects with those dayNumber values.
 For each day, list items in time order. Include meals as "food" items, and use "transport" only for notable transfers (airport, day trips).
-Don't repeat places used on other days.`;
+Don't repeat places used on other days.
+Don't use these restaurants anywhere in the itinerary; the traveler already sees them as extra suggestions: ${suggestedRestaurants.map(escape).join("; ")}.`;

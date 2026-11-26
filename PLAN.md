@@ -41,7 +41,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - Cover photo with credit and a summary
   - Day tabs with real dates and a per-day Apple Map with numbered pins
   - Item timeline with costs and day totals
-  - Hotels, places to eat, and the estimated expense breakdown
+  - Hotels, more places to eat (optional suggestions with an average price per person, not included in the trip cost), and the estimated expense breakdown
   - Favorite (heart), share as text, AI disclaimer
 - Manual edits: remove, reorder or move to another day, add a custom item
 - Trips list: favorites first, status badges, delete, empty state
@@ -76,7 +76,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - `recommendations`: `id`, `trip_id` FK (cascade), `kind` (`hotel|restaurant`), `name`, `area`, `price_text`, `est_cost`, `description`, `position`, `lat`/`lng` null
 - `generations` (user-visible history): `id` uuid, `user_id` FK (cascade), `trip_id` FK null (set null when the trip is deleted), `input` jsonb, `resolved_destination`, `status` (`in_progress|completed|failed`), `error_code`, `error_message` (user-safe), `model`, `input_tokens`, `output_tokens`, `started_at`, `finished_at`, `duration_ms`
 - `usage_events` (internal quota ledger): `id`, `user_id` FK (cascade), `generation_id` (no FK), `created_at`, `counted` bool
-- Day totals and the Activities total are computed from items. Hotels, Food and Transport come from `cost_breakdown`.
+- Day totals are the sum of all the day's items. The Activities total sums items other than food and transport. Hotels come from `cost_breakdown`; Food and Transport are the larger of the `cost_breakdown` estimate and the matching items' sum, so meals and transfers are counted once.
 
 ---
 
@@ -95,20 +95,26 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 
 ## Phase 1 — Foundations
 
-- [ ] Read current docs before each integration: Expo SDK 58 (`expo-maps`, router, API routes), Clerk Expo, Clerk webhooks, Inngest, Neon serverless, Drizzle, ImageKit, Pexels, Sentry RN
+- [ ] Read current docs before each integration: Expo SDK 58 (`expo-maps`, router, API routes), Clerk Expo, Clerk webhooks, Inngest, Neon serverless, Drizzle, ImageKit, Unsplash, Sentry RN
 - [x] Remove leftover template references; confirm the bare `src/app` builds clean
 - [x] `app.json`: scheme (`wayora`) and iOS bundle ID (`com.navoratechnologies.wayora`)
 - [x] `app.json`: deployment target 18.0 (`expo-build-properties`), `expo-maps` plugin (no location permission)
 - [ ] `app.json`: name, slug
 - [x] App deps installed so far: Clerk, secure store, Sentry, NativeWind, expo-image, expo-symbols, expo-glass-effect
-- [ ] Remaining app deps with `npx expo install`: expo-maps, TanStack Query + persister, date picker, etc.
+- [ ] Remaining app deps with `npx expo install`:
+  - [x] expo-maps, expo-image-picker, expo-file-system, TanStack Query
+  - [x] Date picker: not needed (custom calendar, `src/components/plan/date-range-calendar.tsx`)
+  - [ ] TanStack Query persister (Phase 8)
 - [x] Server packages installed: Drizzle, Neon, Inngest; Svix not needed (`verifyWebhook` from `@clerk/backend`)
 - [x] Installed with npm: ImageKit (`@imagekit/nodejs`), OpenAI SDK, Zod
 - [x] `.env` (git-ignored) + `.env.example`; `EXPO_PUBLIC_*` only for client-safe values. Currently set: Clerk publishable key, Sentry DSN and auth token; add the rest as each integration lands
 - [x] Configurable API base URL (localhost for the simulator, LAN IP for a phone)
 - [x] Dev build via `npx expo run:ios`
 - [x] Folder layout: routes in `src/app`, server in `src/server`, shared code in `src/components`, `src/hooks`, `src/lib`, shared schemas in `src/shared`
-- [ ] Shared Zod schemas: trip input, AI output (destination, skeleton, days), item edits, API error shape
+- [ ] Shared Zod schemas:
+  - [x] Trip input, AI output (destination, skeleton, days)
+  - [ ] Item edits
+  - [ ] API error shape (a TypeScript type only so far, `ApiErrorBody`)
 - [ ] Curated destinations list (~30) with name, country, lat/lng and tags
 
 ## Phase 2 — Database (Neon + Drizzle)
@@ -118,7 +124,12 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [x] First migration (`users`) applied to the Neon dev branch
 - [x] `src/server/db` client (Neon serverless driver, `neon-http`)
 - [x] Transactions: `neon-http` does not support them; switch to the `neon-serverless` Pool driver before the trip-creation transaction
-- [ ] Repositories: users (upsert, delete), trips, days/items (add, remove, move with position recompute), recommendations, generations, usage
+- [ ] Repositories:
+  - [x] Users upsert (the delete runs in the `delete-clerk-user` Inngest function)
+  - [x] Trips (create, list, get, delete, custom cover; includes reading days, items and recommendations)
+  - [x] Usage
+  - [ ] Days/items (add, remove, move with position recompute)
+  - [ ] Generations (list, detail, delete, clear all)
 - [x] Rate-limit helper: `counted` usage events in the last 24h plus an in-flight check → `{ remaining, resetAt, inFlight }`
 
 ## Phase 3 — Authentication and user sync (Clerk)
@@ -147,7 +158,9 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [x] Send `trip/generate.requested`
   - [x] Return `tripId`
 - [x] `GET /api/trips` (favorites first), `GET /api/trips/[id]` (with days, items, recommendations, computed totals)
-- [ ] `PATCH /api/trips/[id]` (favorite), `DELETE /api/trips/[id]`
+- [x] `DELETE /api/trips/[id]` (409 while generating)
+- [x] `POST /api/trips/[id]/cover` (see Phase 6)
+- [ ] `PATCH /api/trips/[id]` (favorite)
 - [ ] Item routes:
   - [ ] `POST /api/trips/[id]/items` (add a custom item)
   - [ ] `PATCH /api/trips/[id]/items/[itemId]` (move: `dayId` + `position`)
@@ -156,7 +169,8 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] `GET /api/generations` (paginated), `GET /api/generations/[id]`
   - [ ] `DELETE /api/generations/[id]` (409 while in progress), `DELETE /api/generations` (clear all, skips in-progress entries)
 - [ ] Profile routes:
-  - [ ] `GET /api/me` (profile + usage) ✓ done, `PATCH /api/me` (default currency)
+  - [x] `GET /api/me` (profile + usage)
+  - [ ] `PATCH /api/me` (default currency)
   - [ ] `DELETE /api/me` (delete DB rows, then Clerk `deleteUser`)
 - [x] `/api/inngest` serve handler
 - [ ] Owner checks on everything; consistent errors (401, 403, 404, 409, 422, 429)
@@ -196,7 +210,9 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 
 ## Phase 7 — App UI
 
-- [ ] Theme tokens from the design system (colors, type scale), light + dark, SF Symbols, Liquid Glass with fallback
+- [ ] Theme and look:
+  - [x] Theme tokens from the design system (colors, type scale), light + dark, SF Symbols
+  - [ ] Liquid Glass with blur fallback (only the sign-in buttons use glass so far, with no fallback)
 - [x] Native tabs: Home / Assistant / Trips / Profile (`src/app/(app)/(tabs)/`; Assistant, Trips and Profile are placeholders)
 - [ ] **Home tab** (`design/home-screen-ui-design.png`):
   - [x] UI with mock data: header + notification bell, greeting, "Plan your next trip" banner, latest trip card, popular destinations carousel
@@ -210,17 +226,17 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [x] Pull to refresh
   - [ ] Swipe to delete with confirmation (`DELETE /api/trips/[id]` exists)
   - [x] Loading, empty and error states
-- [ ] **Plan a trip screen** (`/plan`, stack screen over the tabs):
+- [x] **Plan a trip screen** (`/plan`, stack screen over the tabs):
   - [x] UI: AI assistant intro, "Where to?" field, date range calendar (today preselected, no past dates), budget pills, travelers stepper, interest chips, travel pace pills, pinned "Generate My Trip" button (enabled once destination and both dates are set)
   - [x] Validation with the shared Zod schema (max 14 days, max 5 interests) and inline errors
   - [x] "Generate My Trip" calls the API and opens the generating screen
   - [x] "N of 3 trips left today" indicator; limit-reached and in-flight messages with the reset time
   - [x] Pre-fill from "Use these inputs again" (`/plan?prefill=<json>`; used by "Try again" now, History later)
-- [ ] **Generating screen** (`/trips/[id]/generating`):
+- [x] **Generating screen** (`/trips/[id]/generating`):
   - [x] Poll every 2s while focused; show the step checklist and the resolved destination
   - [x] "You can leave" text
   - [x] Failure state with "Try again" (new trip from the same inputs)
-- [x] Replace with `/trips/[id]` when the trip completes; opening a still-generating trip resumes this screen
+  - [x] Replace with `/trips/[id]` when the trip completes; opening a still-generating trip resumes this screen
 - [ ] **Trip detail:**
   - [x] Hero with credit, change-cover (camera) and delete (trash, native confirmation; `DELETE /api/trips/[id]`, also from the failed-trip screen). Share was dropped with the ••• menu
   - [ ] Favorite
@@ -232,7 +248,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
     - [ ] Tapping the map opens it full screen
     - [x] Fit to the pins
   - [x] Item timeline with day total
-  - [x] Where to stay, Where to eat
+  - [x] Where to stay, More places to eat (price per person, marked as not included in the trip cost; restaurants already in the itinerary are not repeated)
   - [x] Estimated expenses
   - [x] AI disclaimer
   - [ ] "Expenses: coming soon" note
@@ -246,7 +262,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] Usage and reset time
   - [ ] Default currency
   - [ ] History link
-  - [ ] Sign out
+  - [x] Sign out
   - [ ] Delete account (double confirmation)
 - [ ] **History:**
   - [ ] List (destination, date, status, duration), infinite scroll
@@ -282,7 +298,8 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] API route auth, ownership and validation
 - [x] `npx expo lint` passes
 - [x] `npx tsc --noEmit` passes
-- [ ] `npx expo-doctor` passes
+- [x] `npx expo-doctor` passes
+- [x] Secret scanning with gitleaks (pre-commit and pre-push hooks, `npm run secrets`)
 
 ## Phase 11 — End-to-end verification (local)
 
@@ -304,7 +321,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
   - [ ] Delete one entry and clear all → trips and quota unchanged
   - [ ] Delete account → Clerk user and all rows gone → back to sign-in
 - [ ] Inspect each run's steps in the Inngest dev server
-- [ ] ImageKit covers render at the right sizes; a Pexels failure shows the gradient
+- [ ] ImageKit covers render at the right sizes; an Unsplash failure shows the gradient
 - [ ] Physical iPhone using the LAN API URL
 
 ## Production auth checklist (Apple and Google SSO)
@@ -342,11 +359,11 @@ Switching back to native sign-in later (native Apple sheet / Google account pick
    - iOS 18 is the minimum.
    - Google sign-in stays; "no Google" covers Maps Platform APIs only.
 4. **Cover photo**
-   - One Pexels search per trip, uploaded to ImageKit, with a gradient fallback.
+   - One Unsplash search per trip, photos hotlinked (never uploaded), with a gradient fallback. Only user-chosen covers are uploaded to ImageKit.
 5. **Retries and editing**
    - "Try again" creates a new trip and counts only if it succeeds.
    - Hotels and restaurants are read-only.
-   - Activities total = sum of items; Hotels, Food and Transport = AI estimates.
+   - Activities total = sum of items except food and transport; Hotels = AI estimate; Food and Transport = the larger of the AI estimate and the matching items' sum.
 6. **Deletion and history**
    - Account deletion is a hard delete.
    - History has no expiry, in-progress entries can't be deleted, and no prompts or raw AI output are stored.
@@ -367,5 +384,5 @@ Switching back to native sign-in later (native Apple sheet / Google account pick
   - Phones need the LAN IP.
 - **Long model calls:** batching the days keeps each step short, which matters for a later EAS Hosting deploy.
 - **Offline cache staleness:** the server is the source of truth, and data refetches on reconnect.
-- **Pexels relevance:** small destinations may get an off-target cover.
+- **Unsplash relevance:** small destinations may get an off-target cover.
 - **AI cost with no revenue:** controlled by the rate limit, the spend limit and a Sentry volume alert.
