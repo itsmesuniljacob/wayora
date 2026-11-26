@@ -75,7 +75,7 @@ The same goes for Clerk, Inngest, Drizzle, Neon, ImageKit and Sentry: read curre
 ## Project structure
 
 - `src/app/` — routes only (`_layout.tsx` = navigators, `api/**+api.ts` = API routes)
-- `src/server/` — server-only code (db, repositories, Inngest, LLM, Pexels). Never import it from client code.
+- `src/server/` — server-only code (db, repositories, Inngest, LLM, Unsplash). Never import it from client code.
 - `src/components/`, `src/hooks/`, `src/lib/` — client code
 - `src/shared/` — Zod schemas and types used by both app and server
 - Import alias: `@/*` → `src/*`

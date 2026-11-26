@@ -197,15 +197,27 @@ function TripContent({
           {hotels.length ? (
             <Section title="Where to stay">
               {hotels.map((rec) => (
-                <RecommendationRow key={rec.id} rec={rec} icon="bed.double.fill" money={money} />
+                <RecommendationRow
+                  key={rec.id}
+                  icon="bed.double.fill"
+                  name={rec.name}
+                  details={[rec.area, rec.priceText, rec.estCost ? `~${money(rec.estCost)}` : null]}
+                  description={rec.description}
+                />
               ))}
             </Section>
           ) : null}
 
           {restaurants.length ? (
-            <Section title="Where to eat">
+            <Section title="More places to eat" subtitle="Optional ideas, not included in your trip cost">
               {restaurants.map((rec) => (
-                <RecommendationRow key={rec.id} rec={rec} icon="fork.knife" money={money} />
+                <RecommendationRow
+                  key={rec.id}
+                  icon="fork.knife"
+                  name={rec.name}
+                  details={restaurantDetails(rec, trip.input.travelers, money)}
+                  description={rec.description}
+                />
               ))}
             </Section>
           ) : null}
@@ -326,25 +338,39 @@ function Stat({ icon, value, label, tint }: { icon: SFSymbol; value: string; lab
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** A restaurant's area, price level and average price per person (`estCost` is one meal for the group). */
+function restaurantDetails(rec: RecommendationDto, travelers: number, money: (n: number) => string) {
+  // Some trips have a bare number as the price hint, which would repeat the price.
+  const priceLevel = rec.priceText && !/\d/.test(rec.priceText) ? rec.priceText : null;
+  const perPerson = rec.estCost ? `~${money(rec.estCost / Math.max(1, travelers))} per person` : null;
+  return [rec.area, priceLevel, perPerson];
+}
+
+function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
     <View className="gap-3">
-      <Text accessibilityRole="header" className="text-[22px] font-bold text-ink">
-        {title}
-      </Text>
+      <View className="gap-0.5">
+        <Text accessibilityRole="header" className="text-[22px] font-bold text-ink">
+          {title}
+        </Text>
+        {subtitle ? <Text className="text-[14px] text-ink-secondary/70">{subtitle}</Text> : null}
+      </View>
       {children}
     </View>
   );
 }
 
 function RecommendationRow({
-  rec,
   icon,
-  money,
+  name,
+  details,
+  description,
 }: {
-  rec: RecommendationDto;
   icon: SFSymbol;
-  money: (n: number) => string;
+  name: string;
+  /** Shown on one line, spaced apart; empty values are skipped. */
+  details: (string | null)[];
+  description: string | null;
 }) {
   const primary = useThemeColor("primary");
   return (
@@ -353,12 +379,10 @@ function RecommendationRow({
         <SymbolView name={icon} size={17} tintColor={primary} />
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-[16px] font-semibold text-ink">{rec.name}</Text>
-        <Text className="text-[13px] text-ink-tertiary">
-          {[rec.area, rec.priceText, rec.estCost ? `~${money(rec.estCost)}` : null].filter(Boolean).join(" · ")}
-        </Text>
-        {rec.description ? (
-          <Text className="mt-1 text-[14px] leading-[19px] text-ink-secondary">{rec.description}</Text>
+        <Text className="text-[16px] font-semibold text-ink">{name}</Text>
+        <Text className="text-[13px] text-ink-tertiary">{details.filter(Boolean).join("  ")}</Text>
+        {description ? (
+          <Text className="mt-1 text-[14px] leading-[19px] text-ink-secondary">{description}</Text>
         ) : null}
       </View>
     </View>

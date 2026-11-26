@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, sql, sum } from "drizzle-orm";
 
 import { db } from "@/server/db";
 import {
@@ -11,11 +11,40 @@ import {
   usageEvents,
 } from "@/server/db/schema";
 import { ApiError } from "@/server/http";
-import { getUsage, uncountGeneration } from "@/server/repositories/usage";
-import { type TripDto, type TripInput, type TripSummaryDto, tripLength } from "@/shared/trip";
+import { errorMeta } from "@/server/log";
+import { isMentioned } from "@/server/places";
+import { getUsage, STALE_BEFORE, uncountGeneration } from "@/server/repositories/usage";
+import {
+  type CostBreakdown,
+  type ItemCategory,
+  type TripDto,
+  type TripInput,
+  type TripSummaryDto,
+  tripLength,
+} from "@/shared/trip";
 
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+/**
+ * Estimated trip costs. Itinerary meals and transfers are part of the AI's
+ * whole-trip food and transport estimates, so they're left out of activities.
+ * Food and transport are the larger of the estimate and those items' sum.
+ */
+function tripTotals(costs: { category: ItemCategory; cost: number | null }[], breakdown: CostBreakdown | null) {
+  let activities = 0;
+  let foodItems = 0;
+  let transportItems = 0;
+  for (const { category, cost } of costs) {
+    if (category === "food") foodItems += cost ?? 0;
+    else if (category === "transport") transportItems += cost ?? 0;
+    else activities += cost ?? 0;
+  }
+  const hotels = breakdown?.hotels ?? 0;
+  const food = Math.max(breakdown?.food ?? 0, foodItems);
+  const transport = Math.max(breakdown?.transport ?? 0, transportItems);
+  return { activities, hotels, food, transport, total: activities + hotels + food + transport };
+}
 
 /**
  * Creates the trip, its history entry and the quota ledger row in one
@@ -23,6 +52,8 @@ const formatTime = (iso: string) =>
  * limit and the one-at-a-time rule can't be raced.
  */
 export async function createTrip(userId: string, input: TripInput, currency: string) {
+  await expireStaleGenerations(userId);
+
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`generate:${userId}`}))`);
 
@@ -71,14 +102,20 @@ export async function createTrip(userId: string, input: TripInput, currency: str
   });
 }
 
-/** Used when the job couldn't be queued: fail both rows and refund the quota. */
+/**
+ * Fails an unfinished trip and its history entry, and refunds the quota. Does
+ * nothing to a trip or generation that has already finished.
+ */
 export async function failTripAndGeneration(
   tripId: string,
   generationId: string,
   error: { code: string; message: string },
 ) {
   await db.transaction(async (tx) => {
-    await tx.update(trips).set({ status: "failed", error: error.message }).where(eq(trips.id, tripId));
+    await tx
+      .update(trips)
+      .set({ status: "failed", error: error.message })
+      .where(and(eq(trips.id, tripId), inArray(trips.status, ["pending", "generating"])));
     const [generation] = await tx
       .update(generations)
       .set({
@@ -95,11 +132,41 @@ export async function failTripAndGeneration(
   });
 }
 
+/**
+ * Fails the user's generations that are still unfinished past the stale cutoff
+ * (e.g. the job never ran), so their trips can be retried or deleted. Runs when
+ * trips or usage are accessed, so it works even if the job runner is down.
+ */
+export async function expireStaleGenerations(userId: string) {
+  const stale = await db
+    .select({ generationId: generations.id, tripId: generations.tripId })
+    .from(generations)
+    .where(
+      and(
+        eq(generations.userId, userId),
+        eq(generations.status, "in_progress"),
+        lte(generations.startedAt, STALE_BEFORE),
+      ),
+    );
+
+  for (const { tripId, generationId } of stale) {
+    // An unfinished trip can't be deleted, so its generation always has one.
+    if (!tripId) continue;
+    try {
+      await failTripAndGeneration(tripId, generationId, {
+        code: "timed_out",
+        message: "Planning your trip took too long. Please try again.",
+      });
+    } catch (error) {
+      // Cleanup must not block the request; the next one tries again.
+      console.error("Failed to expire a stuck trip", { tripId, ...errorMeta(error) });
+    }
+  }
+}
+
 /** All of the user's trips, any status: favorites first, then newest first. */
 export async function listTripsForUser(userId: string): Promise<TripSummaryDto[]> {
-  const activities = sql<number>`coalesce((
-    select sum(${itineraryItems.estCost}) from ${itineraryItems} where ${itineraryItems.tripId} = ${trips.id}
-  ), 0)`.mapWith(Number);
+  await expireStaleGenerations(userId);
 
   const rows = await db
     .select({
@@ -115,7 +182,6 @@ export async function listTripsForUser(userId: string): Promise<TripSummaryDto[]
       coverPhoto: trips.coverPhoto,
       customCover: trips.customCover,
       costBreakdown: trips.costBreakdown,
-      activities,
       isFavorite: trips.isFavorite,
       createdAt: trips.createdAt,
     })
@@ -123,15 +189,28 @@ export async function listTripsForUser(userId: string): Promise<TripSummaryDto[]
     .where(eq(trips.userId, userId))
     .orderBy(desc(trips.isFavorite), desc(trips.createdAt));
 
-  return rows.map(({ costBreakdown, activities, createdAt, customCover, ...trip }) => {
-    const { hotels = 0, food = 0, transport = 0 } = costBreakdown ?? {};
-    return {
-      ...trip,
-      customCoverUrl: customCover?.url ?? null,
-      total: activities + hotels + food + transport,
-      createdAt: createdAt.toISOString(),
-    };
-  });
+  // A separate grouped query: in a correlated `sql` subquery Drizzle drops table
+  // names from columns, so the correlation silently matches nothing.
+  const itemCosts = await db
+    .select({
+      tripId: itineraryItems.tripId,
+      category: itineraryItems.category,
+      cost: sum(itineraryItems.estCost).mapWith(Number),
+    })
+    .from(itineraryItems)
+    .innerJoin(trips, eq(trips.id, itineraryItems.tripId))
+    .where(eq(trips.userId, userId))
+    .groupBy(itineraryItems.tripId, itineraryItems.category);
+
+  return rows.map(({ costBreakdown, createdAt, customCover, ...trip }) => ({
+    ...trip,
+    customCoverUrl: customCover?.url ?? null,
+    total: tripTotals(
+      itemCosts.filter((row) => row.tripId === trip.id),
+      costBreakdown,
+    ).total,
+    createdAt: createdAt.toISOString(),
+  }));
 }
 
 /**
@@ -149,6 +228,7 @@ export async function deleteTripForUser(
 ): Promise<
   { result: "deleted"; customCoverFileId: string | null } | { result: "not_found" } | { result: "in_progress" }
 > {
+  await expireStaleGenerations(userId);
   const owned = and(eq(trips.id, tripId), eq(trips.userId, userId));
   const [trip] = await db.select({ status: trips.status }).from(trips).where(owned);
   if (!trip) return { result: "not_found" };
@@ -180,6 +260,7 @@ export async function setCustomCoverForUser(userId: string, tripId: string, cove
 
 /** The full trip for its owner, or null (also when it belongs to someone else). */
 export async function getTripForUser(userId: string, tripId: string): Promise<TripDto | null> {
+  await expireStaleGenerations(userId);
   const [trip] = await db
     .select()
     .from(trips)
@@ -218,8 +299,11 @@ export async function getTripForUser(userId: string, tripId: string): Promise<Tr
     };
   });
 
-  const activities = itinerary.reduce((sum, day) => sum + day.total, 0);
-  const { hotels = 0, food = 0, transport = 0 } = trip.costBreakdown ?? {};
+  // A restaurant that's already one of the itinerary's meals isn't suggested again.
+  const meals = items
+    .filter((item) => item.category === "food")
+    .map((item) => `${item.title}. ${item.description ?? ""}`);
+  const suggestions = recs.filter((rec) => rec.kind !== "restaurant" || !isMentioned(rec.name, meals));
 
   return {
     id: trip.id,
@@ -247,9 +331,12 @@ export async function getTripForUser(userId: string, tripId: string): Promise<Tr
     coverPhoto: trip.coverPhoto,
     customCoverUrl: trip.customCover?.url ?? null,
     costBreakdown: trip.costBreakdown,
-    totals: { activities, hotels, food, transport, total: activities + hotels + food + transport },
+    totals: tripTotals(
+      items.map((item) => ({ category: item.category, cost: item.estCost })),
+      trip.costBreakdown,
+    ),
     itinerary,
-    recommendations: recs.map((rec) => ({
+    recommendations: suggestions.map((rec) => ({
       id: rec.id,
       kind: rec.kind,
       name: rec.name,

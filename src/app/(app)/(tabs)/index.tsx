@@ -8,7 +8,7 @@ import { PlanBanner } from "@/components/home/plan-banner";
 import { SectionHeader } from "@/components/home/section-header";
 import { TripCard, type TripCardData } from "@/components/home/trip-card";
 
-// UI-only placeholders; real data and Pexels/ImageKit photos come in the next step.
+// UI-only placeholders; real data and Unsplash/ImageKit photos come in the next step.
 const trip: TripCardData = {
   title: "3 Days in Osaka",
   location: "Osaka, Japan",
