@@ -11,6 +11,7 @@ import {
   usageEvents,
 } from "@/server/db/schema";
 import { ApiError } from "@/server/http";
+import { errorMeta } from "@/server/log";
 import { isMentioned } from "@/server/places";
 import { getUsage, STALE_BEFORE, uncountGeneration } from "@/server/repositories/usage";
 import {
@@ -151,10 +152,15 @@ export async function expireStaleGenerations(userId: string) {
   for (const { tripId, generationId } of stale) {
     // An unfinished trip can't be deleted, so its generation always has one.
     if (!tripId) continue;
-    await failTripAndGeneration(tripId, generationId, {
-      code: "timed_out",
-      message: "Planning your trip took too long. Please try again.",
-    });
+    try {
+      await failTripAndGeneration(tripId, generationId, {
+        code: "timed_out",
+        message: "Planning your trip took too long. Please try again.",
+      });
+    } catch (error) {
+      // Cleanup must not block the request; the next one tries again.
+      console.error("Failed to expire a stuck trip", { tripId, ...errorMeta(error) });
+    }
   }
 }
 
