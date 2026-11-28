@@ -1,6 +1,0 @@
----
-# TSQLLint checks SQL Server syntax; the migrations in drizzle/ are Postgres.
-engines:
-  tsqllint:
-    exclude_paths:
-      - "drizzle/**"
