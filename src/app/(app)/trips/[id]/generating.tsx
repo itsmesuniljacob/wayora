@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { SymbolView } from "expo-symbols";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -28,6 +29,14 @@ export default function GeneratingScreen() {
   useEffect(() => {
     if (status === "completed") router.replace(`/trips/${id}`);
   }, [status, id, router]);
+
+  // The step shows how far planning got. Logged when this screen sees the failure.
+  const progressStep = trip.data?.progressStep;
+  useEffect(() => {
+    if (status === "failed") {
+      Sentry.logger.error("Trip generation failed", { trip_id: id, progress_step: progressStep });
+    }
+  }, [status, progressStep, id]);
 
   // The progress view matches the design edge to edge, without the close button.
   const inProgress = !!trip.data && trip.data.status !== "failed";

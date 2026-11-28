@@ -1,4 +1,5 @@
 import { useSSO } from "@clerk/expo";
+import * as Sentry from "@sentry/react-native";
 import { useCallback, useState } from "react";
 import { Alert } from "react-native";
 
@@ -30,11 +31,19 @@ export function useSocialAuth() {
         });
         if (createdSessionId && setActive) {
           await setActive({ session: createdSessionId });
+          Sentry.logger.info("Sign-in completed", { provider });
+        } else {
+          // The user closed the browser, or Clerk needs another step.
+          Sentry.logger.info("Sign-in ended without a session", { provider });
         }
       } catch (err) {
         if (isAuthError(err) && err.code && CANCELLED_CODES.includes(err.code)) {
           return;
         }
+        Sentry.logger.error("Sign-in failed", {
+          provider,
+          error_code: (isAuthError(err) && err.code) || "unknown",
+        });
         if (__DEV__) {
           console.warn(`${provider} sign-in failed`, err);
         }

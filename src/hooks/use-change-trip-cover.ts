@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -40,6 +41,8 @@ export function useChangeTripCover(tripId: string) {
     if (!asset) return;
 
     if (asset.fileSize && asset.fileSize > MAX_BYTES) {
+      // Rejected before any request, so the API client can't log it.
+      Sentry.logger.warn("Cover photo too large", { trip_id: tripId, file_size_bytes: asset.fileSize });
       Alert.alert("Photo too large", "Choose a photo under 10 MB.");
       return;
     }

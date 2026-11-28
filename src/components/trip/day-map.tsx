@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { Image, type ImageRef } from "expo-image";
 import { AppleMaps } from "expo-maps";
 import { SymbolView } from "expo-symbols";
@@ -44,6 +45,7 @@ function usePinIcons(numbersKey: string, color: string) {
       })
       .catch(() => {
         // Keep the text-label fallback.
+        Sentry.logger.warn("Map pin icons failed to load", { pin_count: numbers.length });
       });
     return () => {
       cancelled = true;
@@ -96,47 +98,50 @@ export function DayMap({
   const icons = usePinIcons(pins.map((p) => p.number).join(","), primary);
   const camera = useMemo(() => fitCamera(pins, destination, width, MAP_HEIGHT), [pins, destination, width]);
 
+  // Session Replay's default masks miss maps, and this one shows where the user is going.
   return (
-    <View
-      className="overflow-hidden rounded-[14px] border border-ink/5 bg-surface"
-      style={{ height: MAP_HEIGHT, boxShadow: "0 4px 16px rgba(16, 24, 64, 0.08)" }}
-      onLayout={(e) => { setWidth(e.nativeEvent.layout.width); }}
-      accessibilityLabel={`Map of day ${day.dayIndex + 1} with ${pins.length} stops`}
-    >
-      {width > 0 ? (
-        <AppleMaps.View
-          // Remount per day (and on recenter) so the camera re-fits to the pins.
-          key={`${day.id}-${recenterKey}`}
-          style={{ flex: 1 }}
-          cameraPosition={camera}
-          annotations={pins.map((pin) => ({
-            id: pin.id,
-            coordinates: { latitude: pin.latitude, longitude: pin.longitude },
-            title: pin.title,
-            ...(icons[pin.number]
-              ? { icon: icons[pin.number], backgroundColor: "transparent" }
-              : { text: String(pin.number), textColor: "#FFFFFF", backgroundColor: primary }),
-          }))}
-          onAnnotationClick={(annotation) => {
-            if (annotation.id) onPinPress?.(annotation.id);
-          }}
-          uiSettings={{ myLocationButtonEnabled: false, togglePitchEnabled: false }}
-        />
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Recenter map"
-        onPress={() => { setRecenterKey((k) => k + 1); }}
-        className="absolute right-2.5 top-2.5 h-[36px] w-[36px] items-center justify-center rounded-full bg-elevated active:opacity-80"
-        style={{ boxShadow: "0 3px 10px rgba(16, 24, 64, 0.15)" }}
+    <Sentry.Mask>
+      <View
+        className="overflow-hidden rounded-[14px] border border-ink/5 bg-surface"
+        style={{ height: MAP_HEIGHT, boxShadow: "0 4px 16px rgba(16, 24, 64, 0.08)" }}
+        onLayout={(e) => { setWidth(e.nativeEvent.layout.width); }}
+        accessibilityLabel={`Map of day ${day.dayIndex + 1} with ${pins.length} stops`}
       >
-        <SymbolView name="location" size={17} weight="medium" tintColor={primary} />
-      </Pressable>
-      {pins.length === 0 ? (
-        <View className="absolute bottom-3 left-3 right-3 rounded-[12px] bg-elevated/95 px-3 py-2">
-          <Text className="text-[13px] text-ink-tertiary">No map pins for this day.</Text>
-        </View>
-      ) : null}
-    </View>
+        {width > 0 ? (
+          <AppleMaps.View
+            // Remount per day (and on recenter) so the camera re-fits to the pins.
+            key={`${day.id}-${recenterKey}`}
+            style={{ flex: 1 }}
+            cameraPosition={camera}
+            annotations={pins.map((pin) => ({
+              id: pin.id,
+              coordinates: { latitude: pin.latitude, longitude: pin.longitude },
+              title: pin.title,
+              ...(icons[pin.number]
+                ? { icon: icons[pin.number], backgroundColor: "transparent" }
+                : { text: String(pin.number), textColor: "#FFFFFF", backgroundColor: primary }),
+            }))}
+            onAnnotationClick={(annotation) => {
+              if (annotation.id) onPinPress?.(annotation.id);
+            }}
+            uiSettings={{ myLocationButtonEnabled: false, togglePitchEnabled: false }}
+          />
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Recenter map"
+          onPress={() => { setRecenterKey((k) => k + 1); }}
+          className="absolute right-2.5 top-2.5 h-[36px] w-[36px] items-center justify-center rounded-full bg-elevated active:opacity-80"
+          style={{ boxShadow: "0 3px 10px rgba(16, 24, 64, 0.15)" }}
+        >
+          <SymbolView name="location" size={17} weight="medium" tintColor={primary} />
+        </Pressable>
+        {pins.length === 0 ? (
+          <View className="absolute bottom-3 left-3 right-3 rounded-[12px] bg-elevated/95 px-3 py-2">
+            <Text className="text-[13px] text-ink-tertiary">No map pins for this day.</Text>
+          </View>
+        ) : null}
+      </View>
+    </Sentry.Mask>
   );
 }
