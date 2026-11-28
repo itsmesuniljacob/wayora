@@ -1,4 +1,4 @@
-![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/itsmesuniljacob/wayora?utm_source=oss&utm_medium=github&utm_campaign=itsmesuniljacob%2Fwayora&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
+[![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/itsmesuniljacob/wayora?utm_source=oss&utm_medium=github&utm_campaign=itsmesuniljacob%2Fwayora&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)](https://coderabbit.ai)
 
 # Welcome to your Expo app 👋
 
