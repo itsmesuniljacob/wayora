@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/expo";
+import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { useCallback } from "react";
 
@@ -9,7 +10,7 @@ import type { ApiErrorBody } from "@/shared/trip";
  * host (localhost on the simulator, the Mac's LAN IP on a phone), which also
  * serves the API routes.
  */
-function apiBaseUrl(): string {
+export function apiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL;
   if (configured) return configured.replace(/\/$/, "");
   const host = Constants.expoConfig?.hostUri;
@@ -29,6 +30,35 @@ export class ApiRequestError extends Error {
   }
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** IDs are replaced so logs and traces group by route. */
+const routeOf = (pathname: string) => pathname.replace(UUID, ":id");
+
+/**
+ * One Sentry log for each failed request and each successful write. Successful
+ * reads are skipped because screens poll them. Never logs bodies or error messages.
+ */
+function logRequest(request: { method: string; pathname: string; startedAt: number }, status: number, errorCode?: string) {
+  const ok = status >= 200 && status < 300;
+  if (ok && request.method === "GET") return;
+
+  const tripId = UUID.exec(request.pathname)?.[0];
+  const attributes = {
+    method: request.method,
+    route: routeOf(request.pathname),
+    status,
+    duration_ms: Date.now() - request.startedAt,
+    ...(tripId ? { trip_id: tripId } : {}),
+    ...(errorCode ? { error_code: errorCode } : {}),
+  };
+
+  if (ok) Sentry.logger.info("API request succeeded", attributes);
+  // Status 0 means no response, usually because the phone is offline.
+  else if (status === 0 || status < 500) Sentry.logger.warn("API request failed", attributes);
+  else Sentry.logger.error("API request failed", attributes);
+}
+
 /** Returns a `fetch` for our API that sends the Clerk session token and parses errors. */
 export function useApi() {
   const { getToken } = useAuth();
@@ -42,12 +72,14 @@ export function useApi() {
       const url = new URL(path, base);
       const allowedOrigins = new Set([base.origin]);
 
+      const request = { method: init.method ?? "GET", pathname: url.pathname, startedAt: Date.now() };
       let response: Response | null = null;
       let failure = "request blocked: not an API origin";
+      let failureCode = "blocked_origin";
       if (allowedOrigins.has(url.origin)) {
-        try {
-          response = await fetch(url.toString(), {
-            method: init.method ?? "GET",
+        const send = () =>
+          fetch(url.toString(), {
+            method: request.method,
             // With `form`, fetch sets the multipart Content-Type (with its boundary) itself.
             headers: {
               Accept: "application/json",
@@ -56,18 +88,30 @@ export function useApi() {
             },
             body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
           });
+        try {
+          // Sentry only records a request inside an active span. Screen loads cover
+          // reads; writes start from a tap, often after that span has ended.
+          response = await (request.method === "GET"
+            ? send()
+            : Sentry.startSpan({ name: `${request.method} ${routeOf(url.pathname)}`, op: "function" }, send));
         } catch (error) {
           response = null;
           failure = error instanceof Error ? `${error.name}: ${error.message}` : "fetch failed";
+          failureCode = "network_error";
         }
       }
-      if (!response) throw new ApiRequestError(0, null, failure);
+      if (!response) {
+        logRequest(request, 0, failureCode);
+        throw new ApiRequestError(0, null, failure);
+      }
 
       const json: unknown = await response.json().catch(() => null);
       if (!response.ok) {
         const body = (json as ApiErrorBody | null)?.error ?? null;
+        logRequest(request, response.status, body?.code);
         throw new ApiRequestError(response.status, body, `HTTP ${response.status} without an error body`);
       }
+      logRequest(request, response.status);
       return json as T;
     },
     [getToken],

@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { View } from "react-native";
@@ -44,6 +45,7 @@ export function TripPhoto({
         transition={200}
         accessibilityLabel="Trip cover photo"
         onError={() => {
+          Sentry.logger.warn("Trip photo failed to load", { source: "custom_cover" });
           setCustomFailed(true);
         }}
         className={className}
@@ -63,6 +65,7 @@ export function TripPhoto({
       transition={200}
       accessibilityLabel={photo.alt ?? undefined}
       onError={() => {
+        Sentry.logger.warn("Trip photo failed to load", { source });
         if (source === "imagekit") setSource("unsplash");
       }}
       className={className}
