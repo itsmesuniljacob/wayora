@@ -1,4 +1,4 @@
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/406a4c114abf4512a3217a998fc98ea2)](https://app.codacy.com?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/itsmesuniljacob/wayora?utm_source=oss&utm_medium=github&utm_campaign=itsmesuniljacob%2Fwayora&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
 
 # Welcome to your Expo app 👋
 
