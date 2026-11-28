@@ -93,7 +93,14 @@ export function useApi() {
           // reads; writes start from a tap, often after that span has ended.
           response = await (request.method === "GET"
             ? send()
-            : Sentry.startSpan({ name: `${request.method} ${routeOf(url.pathname)}`, op: "function" }, send));
+            : Sentry.startSpan({ name: `${request.method} ${routeOf(url.pathname)}`, op: "function" }, async (span) => {
+                const result = await send();
+                // A span only fails by itself when its callback throws, not on an error status. 2 = error.
+                if (!result.ok) {
+                  span.setStatus({ code: 2, message: result.status >= 500 ? "internal_error" : "invalid_argument" });
+                }
+                return result;
+              }));
         } catch (error) {
           response = null;
           failure = error instanceof Error ? `${error.name}: ${error.message}` : "fetch failed";
