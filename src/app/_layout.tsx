@@ -24,14 +24,15 @@ Sentry.init({
     // Maps aren't covered by them; `DayMap` masks itself.
     Sentry.mobileReplayIntegration({ maskAllText: true, maskAllImages: true, maskAllVectors: true }),
   ],
-  // Touch breadcrumbs carry accessibility labels (trip titles, destinations) even
-  // with text masked. Replays still show where the user tapped.
+  // Console breadcrumbs could carry user input or error messages. Touch breadcrumbs
+  // carry accessibility labels (trip titles, destinations) even with text masked.
+  // Replays still show where the user tapped.
   beforeBreadcrumb: (breadcrumb) =>
-    breadcrumb.category === "touch" || breadcrumb.category === "ui.multiClick" ? null : breadcrumb,
+    ["console", "touch", "ui.multiClick"].includes(breadcrumb.category ?? "") ? null : breadcrumb,
   // Add trace headers to our own API only, not to Clerk, Unsplash or ImageKit.
   tracePropagationTargets: [apiBaseUrl()],
-  // Only explicit `Sentry.logger.*` calls are sent. Console output isn't captured,
-  // so it can't leak trip notes or other user input. Never log those, or error messages.
+  // Only explicit `Sentry.logger.*` calls are sent as logs, not console output.
+  // Never log trip notes, other user input or error messages.
   enableLogs: true,
   enableAutoConsoleLogs: false,
 });
