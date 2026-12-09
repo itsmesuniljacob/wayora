@@ -132,6 +132,11 @@ export async function streamReplyToConversation(
 
         if (finishReason === "content_filter") {
           fail(DECLINED);
+        } else if (finishReason !== "stop") {
+          // "length" (cut off at the token cap) or no finish reason at all: the
+          // reply is incomplete, so it isn't sent as done.
+          console.error("Assistant reply did not finish", { finishReason });
+          fail(UNAVAILABLE);
         } else if (!assistantReplySchema.safeParse(reply).success) {
           console.error("Assistant reply failed validation", { finishReason });
           fail(UNAVAILABLE);
