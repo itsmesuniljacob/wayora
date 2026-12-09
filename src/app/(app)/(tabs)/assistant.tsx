@@ -2,6 +2,8 @@ import { useRef } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
   type ScrollViewInstance,
   View,
@@ -20,11 +22,32 @@ import {
 import { useAssistantChat } from "@/hooks/use-assistant-chat";
 
 const COMPOSER_GAP = 12;
+// How far from the end still counts as "at the bottom" for following a reply.
+const NEAR_BOTTOM = 80;
 
 export default function AssistantScreen() {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const chat = useAssistantChat();
+  // Whether to keep the newest content in view. Only the user's own scrolling
+  // changes it, so the app's animated scroll can't detach it by accident.
+  const followReply = useRef(true);
+
+  const updateFollow = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    followReply.current =
+      contentSize.height - (contentOffset.y + layoutMeasurement.height) < NEAR_BOTTOM;
+  };
+
+  // Sending (or retrying) always brings the conversation back to the bottom.
+  const send = (text: string) => {
+    followReply.current = true;
+    chat.send(text);
+  };
+  const retry = () => {
+    followReply.current = true;
+    chat.retry();
+  };
 
   const confirmClear = () => {
     if (chat.messages.length === 0) return;
@@ -51,8 +74,16 @@ export default function AssistantScreen() {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        // Keep the newest message (or the typing bubble) in view.
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+        // Let go while the user is dragging, then follow again only if they stop near the end.
+        onScrollBeginDrag={() => {
+          followReply.current = false;
+        }}
+        onScrollEndDrag={updateFollow}
+        onMomentumScrollEnd={updateFollow}
+        // Follow new messages and streamed text, but not while the user is reading earlier ones.
+        onContentSizeChange={() => {
+          if (followReply.current) scroll.current?.scrollToEnd({ animated: true });
+        }}
       >
         <View className="pr-[8px]">
           <AssistantBubble>
@@ -76,14 +107,14 @@ export default function AssistantScreen() {
           <ErrorNotice
             message={chat.error.message}
             offline={chat.error.offline}
-            onRetry={chat.error.canRetry ? chat.retry : undefined}
+            onRetry={chat.error.canRetry ? retry : undefined}
           />
         ) : null}
       </ScrollView>
       <Composer
         bottomInset={insets.bottom + COMPOSER_GAP}
         busy={chat.isReplying}
-        onSend={chat.send}
+        onSend={send}
       />
     </KeyboardAvoidingView>
   );
