@@ -46,27 +46,51 @@ export type TokenUsage = { input: number; output: number };
 /**
  * A streamed plain-text chat completion for a short, interactive request (the
  * Assistant). Resolves once OpenAI accepts the request, so account and request
- * errors throw here, before anything is streamed; iterate the result for chunks
- * and call `controller.abort()` to stop early. Errors are thrown as-is for the
- * caller to map; there are no retries because the user is waiting.
+ * errors throw here, before anything is streamed. Iterate `stream` for chunks.
+ *
+ * `timeoutMs` is one deadline for the whole reply: the SDK's own timeout ends
+ * when the stream is returned, so a stalled stream would otherwise hang. When it
+ * expires the request is aborted and iterating `stream` throws. The caller must
+ * call `release()` when it's done (success, failure or cancellation) to clear
+ * the timer, and may call `abort()` to stop early. `signal` (the incoming
+ * request's) also aborts the OpenAI request; one that's already aborted stops it
+ * before it starts. Errors are thrown as-is for the caller to map; there are no
+ * retries because the user is waiting.
  * `store: false` keeps the conversation out of OpenAI's stored completions.
  */
-export function streamChatText(options: {
+export async function streamChatText(options: {
   system: string;
   messages: { role: "user" | "assistant"; content: string }[];
   maxTokens: number;
   timeoutMs: number;
+  signal?: AbortSignal;
 }) {
-  return getClient().chat.completions.create(
-    {
-      model: MODEL,
-      store: false,
-      stream: true,
-      max_completion_tokens: options.maxTokens,
-      messages: [{ role: "system", content: options.system }, ...options.messages],
-    },
-    { timeout: options.timeoutMs },
-  );
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, options.timeoutMs);
+  const release = () => {
+    clearTimeout(timer);
+    options.signal?.removeEventListener("abort", abort);
+  };
+  if (options.signal?.aborted) abort();
+  else options.signal?.addEventListener("abort", abort, { once: true });
+
+  try {
+    const stream = await getClient().chat.completions.create(
+      {
+        model: MODEL,
+        store: false,
+        stream: true,
+        max_completion_tokens: options.maxTokens,
+        messages: [{ role: "system", content: options.system }, ...options.messages],
+      },
+      { signal: controller.signal },
+    );
+    return { stream, abort, release };
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 /**

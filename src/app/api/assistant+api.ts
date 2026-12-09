@@ -12,7 +12,7 @@ import { assistantRequestSchema } from "@/shared/assistant";
 export const POST = withApi(async (request) => {
   const userId = await requireUserId(request);
   const { messages } = await parseJson(request, assistantRequestSchema);
-  const stream = await streamReplyToConversation(userId, messages);
+  const stream = await streamReplyToConversation(userId, messages, request.signal);
   return new Response(stream, {
     headers: {
       "Content-Type": "application/x-ndjson; charset=utf-8",

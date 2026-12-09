@@ -69,26 +69,31 @@ function logFailure(error: unknown) {
  * `assistantStreamEventSchema`). Problems before the first token (limit reached,
  * OpenAI rejecting the request) throw an ApiError, so the route answers with
  * the standard error shape; later ones end the stream with an `error` event.
- * The whole reply is validated with Zod before `done` is sent. Never logs
- * message content.
+ * The whole reply is validated with Zod before `done` is sent. `signal` is the
+ * request's: if the app disconnects, the OpenAI request is aborted, including
+ * before it starts. Never logs message content.
  */
 export async function streamReplyToConversation(
   userId: string,
   messages: AssistantMessage[],
+  signal: AbortSignal,
 ): Promise<ReadableStream<Uint8Array>> {
   const refund = takeQuota(userId);
 
   let completion: Awaited<ReturnType<typeof streamChatText>>;
   try {
+    // Throws (and clears its own timer) if OpenAI rejects the request.
     completion = await streamChatText({
       system: SYSTEM_PROMPT,
       messages,
       maxTokens: MAX_REPLY_TOKENS,
       timeoutMs: TIMEOUT_MS,
+      signal,
     });
   } catch (error) {
     refund();
-    logFailure(error);
+    // An app that already disconnected isn't a failure worth logging.
+    if (!signal.aborted) logFailure(error);
     throw new ApiError(503, UNAVAILABLE.code, UNAVAILABLE.message);
   }
 
@@ -107,13 +112,13 @@ export async function streamReplyToConversation(
       try {
         let reply = "";
         let finishReason: string | null = null;
-        for await (const chunk of completion) {
+        for await (const chunk of completion.stream) {
           const choice = chunk.choices[0];
           const text = choice?.delta.content;
           if (text) {
             reply += text;
             if (reply.length > ASSISTANT_REPLY_MAX) {
-              completion.controller.abort();
+              completion.abort();
               console.error("Assistant reply exceeded the length limit");
               fail(UNAVAILABLE);
               controller.close();
@@ -134,15 +139,20 @@ export async function streamReplyToConversation(
           controller.enqueue(encode({ type: "done" }));
         }
       } catch (error) {
-        if (cancelled) return;
+        // The app disconnected; there's no one to tell.
+        if (cancelled || signal.aborted) return;
+        // Includes the deadline expiring, which aborts the request.
         logFailure(error);
         fail(UNAVAILABLE);
+      } finally {
+        completion.release();
       }
       controller.close();
     },
     cancel() {
       cancelled = true;
-      completion.controller.abort();
+      completion.abort();
+      completion.release();
     },
   });
 }
