@@ -54,7 +54,7 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 **Out of v1:**
 - Platforms and environments: Android, web, deployment, store submission
 - Maps and photos: Google Maps Platform APIs (Places, Maps, Geocoding), directions and routes, item photos
-- Generation: regenerating a trip or a day, AI chat
+- Generation: regenerating a trip or a day, saved AI chat history (the Assistant keeps the conversation for the session only)
 - Editing and sharing: editing fields on existing items, editing hotels and restaurants, public share links, offline edits
 - Notifications and money: push notifications, payments
 - Budget and language: the expense tracker (actual spend), live currency conversion, multi-language UI
@@ -213,13 +213,18 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [ ] Theme and look:
   - [x] Theme tokens from the design system (colors, type scale), light + dark, SF Symbols
   - [ ] Liquid Glass with blur fallback (only the sign-in buttons use glass so far, with no fallback)
-- [x] Native tabs: Home / Assistant / Trips / Profile (`src/app/(app)/(tabs)/`; Assistant, Trips and Profile are placeholders)
+- [x] Native tabs: Home / Assistant / Trips / Profile (`src/app/(app)/(tabs)/`; Profile is a placeholder)
 - [ ] **Home tab** (`design/home-screen-ui-design.png`):
   - [x] UI with mock data: header + notification bell, greeting, "Plan your next trip" banner, latest trip card, popular destinations carousel
   - [x] "Get started" opens the Plan a trip screen
   - [ ] Real data: greeting name (done via Clerk), latest trip, destinations; replace the placeholder photos cropped from the mock (`assets/home/`)
   - [ ] Loading, empty, error and offline states; dark mode check
-- [ ] **Assistant tab:** placeholder only. Scope to be decided: "AI chat" is listed under Out of v1
+- [ ] **Assistant tab** (`design/assistant-ui-screen-design.png`): travel-only AI chat, no saved history
+  - [x] UI: header + clear button, welcome bubble, composer pinned above the tab bar (no sample conversation)
+  - [x] `POST /api/assistant` (Clerk auth, shared Zod schema, gpt-4o with `store: false`, reply validated with Zod, 30s timeout, 50 messages per user per rolling 24h kept in memory per server process)
+  - [x] Send, error and offline notice with retry, clear with confirmation; the app sends the last 20 messages as context
+  - [x] Streamed replies: the route streams newline-delimited JSON events (`delta`/`done`/`error`), read with `expo/fetch`; the reply grows chunk by chunk with a blinking cursor, and clearing the chat stops the OpenAI request
+  - [ ] Dark mode check
 - [ ] **Trips tab:**
   - [x] Cover cards (destination, days, travelers, tier, total); completed trips open the detail, pending/generating/failed open the status screen
   - [x] Generating and failed badges, favorites first (list polls while a trip is generating)

@@ -44,6 +44,32 @@ function classifyError(error: unknown): never {
 export type TokenUsage = { input: number; output: number };
 
 /**
+ * A streamed plain-text chat completion for a short, interactive request (the
+ * Assistant). Resolves once OpenAI accepts the request, so account and request
+ * errors throw here, before anything is streamed; iterate the result for chunks
+ * and call `controller.abort()` to stop early. Errors are thrown as-is for the
+ * caller to map; there are no retries because the user is waiting.
+ * `store: false` keeps the conversation out of OpenAI's stored completions.
+ */
+export function streamChatText(options: {
+  system: string;
+  messages: { role: "user" | "assistant"; content: string }[];
+  maxTokens: number;
+  timeoutMs: number;
+}) {
+  return getClient().chat.completions.create(
+    {
+      model: MODEL,
+      store: false,
+      stream: true,
+      max_completion_tokens: options.maxTokens,
+      messages: [{ role: "system", content: options.system }, ...options.messages],
+    },
+    { timeout: options.timeoutMs },
+  );
+}
+
+/**
  * One structured-output call (JSON schema, strict). The response is parsed with
  * Zod. Malformed or truncated output throws a normal error so the Inngest step
  * retries; a refusal is final.
