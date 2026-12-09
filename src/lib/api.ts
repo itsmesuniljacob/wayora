@@ -1,6 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
+import { fetch as streamingFetch } from "expo/fetch";
 import { useCallback } from "react";
 
 import type { ApiErrorBody } from "@/shared/trip";
@@ -120,6 +121,92 @@ export function useApi() {
       }
       logRequest(request, response.status);
       return json as T;
+    },
+    [getToken],
+  );
+}
+
+/**
+ * Returns a POST for our API routes that stream newline-delimited JSON. Sends
+ * the Clerk session token like `useApi` and calls `onLine` with each parsed
+ * line as it arrives. Error responses (sent before any streaming) throw
+ * ApiRequestError. Uses `expo/fetch`, which can read a response body as a stream.
+ */
+export function useApiStream() {
+  const { getToken } = useAuth();
+
+  return useCallback(
+    async (path: string, body: unknown, options: { signal: AbortSignal; onLine: (line: unknown) => void }) => {
+      const token = await getToken();
+      const base = new URL(apiBaseUrl());
+      const url = new URL(path, base);
+      const request = { method: "POST", pathname: url.pathname, startedAt: Date.now() };
+      if (url.origin !== base.origin) {
+        logRequest(request, 0, "blocked_origin");
+        throw new ApiRequestError(0, null, "request blocked: not an API origin");
+      }
+
+      let response;
+      try {
+        response = await streamingFetch(url.toString(), {
+          method: "POST",
+          headers: {
+            Accept: "application/x-ndjson",
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(body),
+          signal: options.signal,
+        });
+      } catch (error) {
+        if (options.signal.aborted) throw error;
+        logRequest(request, 0, "network_error");
+        throw new ApiRequestError(0, null, error instanceof Error ? `${error.name}: ${error.message}` : "fetch failed");
+      }
+
+      if (!response.ok) {
+        const json: unknown = await response.json().catch(() => null);
+        const errorBody = (json as ApiErrorBody | null)?.error ?? null;
+        logRequest(request, response.status, errorBody?.code);
+        throw new ApiRequestError(response.status, errorBody, `HTTP ${response.status} without an error body`);
+      }
+      if (!response.body) {
+        logRequest(request, response.status, "no_body");
+        throw new ApiRequestError(0, null, "response has no body");
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffered = "";
+      const emit = (line: string) => {
+        if (line.trim()) options.onLine(JSON.parse(line));
+      };
+      let finished = false;
+      try {
+        for (;;) {
+          let chunk;
+          try {
+            chunk = await reader.read();
+          } catch (error) {
+            if (options.signal.aborted) throw error;
+            // The connection dropped mid-reply.
+            logRequest(request, 0, "stream_interrupted");
+            throw new ApiRequestError(0, null, error instanceof Error ? `${error.name}: ${error.message}` : "stream failed");
+          }
+          if (chunk.done) break;
+          buffered += decoder.decode(chunk.value, { stream: true });
+          const lines = buffered.split("\n");
+          buffered = lines.pop() ?? "";
+          // Errors thrown by `onLine` propagate to the caller as they are.
+          lines.forEach(emit);
+        }
+        emit(buffered + decoder.decode());
+        finished = true;
+      } finally {
+        // Stopping early closes the connection, which also stops the reply on the server.
+        if (!finished) reader.cancel().catch(() => undefined);
+      }
+      logRequest(request, response.status);
     },
     [getToken],
   );
