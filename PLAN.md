@@ -288,6 +288,9 @@ Users sign in with Apple, Google or an email code. They describe a trip: destina
 - [x] Sentry in the app (Expo plugin, `Sentry.init`, root layout wrapped)
 - [ ] Sentry source maps upload verified
 - [ ] Sentry in API routes and Inngest functions
+  - [x] API routes: `@sentry/node` (`src/server/sentry.ts`), all default integrations off; unhandled errors are reported without their messages
+  - [x] AI monitoring for the Assistant: a hand-written `gen_ai.chat` span (model, tokens, time to first chunk, outcome); prompt and reply text only in local development
+  - [ ] Inngest functions, and AI spans for trip generation
 - [ ] Tag events with user ID, `tripId` and `generationId`; never send notes or prompts
 - [ ] Alerts: generation failure rate, webhook verification failures, unusual generation volume
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { errorMeta } from "@/server/log";
+import { captureServerError } from "@/server/sentry";
 import type { ApiErrorBody } from "@/shared/trip";
 
 /** Thrown from route handlers; `withApi` turns it into the standard error body. */
@@ -56,6 +57,8 @@ export function withApi<Ctx>(handler: Handler<Ctx>): Handler<Ctx> {
         return Response.json(body, { status: error.status });
       }
       console.error("Unhandled API error", { path: new URL(request.url).pathname, ...errorMeta(error) });
+      // Method only: paths contain trip ids, and the stack already names the route.
+      captureServerError(error, { source: "api", method: request.method });
       const body: ApiErrorBody = { error: { code: "internal", message: "Something went wrong. Please try again." } };
       return Response.json(body, { status: 500 });
     }

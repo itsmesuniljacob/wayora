@@ -103,7 +103,7 @@ The same goes for Clerk, Inngest, Drizzle, Neon, ImageKit and Sentry: read curre
 - **AI calls happen only on the server.** Wrap user-provided destination and notes as untrusted data in prompts. Validate all AI output with Zod.
 - **Auth and ownership:** every API route verifies the Clerk session and checks that the resource belongs to the user.
 - **Validation:** validate all API input with the shared Zod schemas, and return the standard error shape (401, 403, 404, 409, 422, 429).
-- **Privacy:** never send trip notes or prompts to Sentry or logs.
+- **Privacy:** never send trip notes or prompts to Sentry or logs. One exception: in local development only (`NODE_ENV === "development"`), the Assistant's system prompt, messages and replies are attached to its Sentry AI span, to debug answers. Never in production, never for trip generation, never in logs or error reports.
 - Don't add a dependency without a reason. Prefer Expo modules over third-party libraries.
 - No `any`. Don't silence type or lint errors; fix them.
 - Don't add features, refactors or abstractions beyond what the task asks for.
