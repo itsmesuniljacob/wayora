@@ -1,8 +1,9 @@
 import { APIError } from "openai/core/error";
 
 import { ApiError } from "@/server/http";
-import { streamChatText } from "@/server/llm";
+import { type ChatOutcome, streamChatText } from "@/server/llm";
 import { errorMeta } from "@/server/log";
+import { captureServerError } from "@/server/sentry";
 import {
   ASSISTANT_DAILY_LIMIT,
   ASSISTANT_REPLY_MAX,
@@ -58,6 +59,7 @@ const DECLINED = {
 
 /** Status and code only, never the prompt or messages. */
 function logFailure(error: unknown) {
+  captureServerError(error, { source: "assistant" });
   console.error(
     "Assistant request failed",
     error instanceof APIError ? { status: error.status, code: error.code ?? error.type } : errorMeta(error),
@@ -82,8 +84,9 @@ export async function streamReplyToConversation(
 
   let completion: Awaited<ReturnType<typeof streamChatText>>;
   try {
-    // Throws (and clears its own timer) if OpenAI rejects the request.
+    // Throws (after clearing its timer and ending its span) if OpenAI rejects the request.
     completion = await streamChatText({
+      agent: "Travel Assistant",
       system: SYSTEM_PROMPT,
       messages,
       maxTokens: MAX_REPLY_TOKENS,
@@ -109,6 +112,8 @@ export async function streamReplyToConversation(
         controller.enqueue(encode({ type: "error", ...error }));
       };
 
+      // Stays "api_error" unless the stream says otherwise.
+      let outcome: ChatOutcome = "api_error";
       try {
         let reply = "";
         let finishReason: string | null = null;
@@ -118,6 +123,7 @@ export async function streamReplyToConversation(
           if (text) {
             reply += text;
             if (reply.length > ASSISTANT_REPLY_MAX) {
+              outcome = "too_long";
               completion.abort();
               console.error("Assistant reply exceeded the length limit");
               fail(UNAVAILABLE);
@@ -131,33 +137,36 @@ export async function streamReplyToConversation(
         if (cancelled) return;
 
         if (finishReason === "content_filter") {
+          outcome = "content_filter";
           fail(DECLINED);
         } else if (finishReason !== "stop") {
-          // "length" (cut off at the token cap) or no finish reason at all: the
-          // reply is incomplete, so it isn't sent as done.
+          // "length" (cut off at the token cap) or no finish reason at all (e.g. the
+          // deadline aborted the request): the reply is incomplete, not done.
+          outcome = finishReason === "length" ? "length" : "incomplete";
           console.error("Assistant reply did not finish", { finishReason });
           fail(UNAVAILABLE);
         } else if (!assistantReplySchema.safeParse(reply).success) {
+          outcome = "invalid_reply";
           console.error("Assistant reply failed validation", { finishReason });
           fail(UNAVAILABLE);
         } else {
+          outcome = "ok";
           controller.enqueue(encode({ type: "done" }));
         }
       } catch (error) {
         // The app disconnected; there's no one to tell.
         if (cancelled || signal.aborted) return;
-        // Includes the deadline expiring, which aborts the request.
         logFailure(error);
         fail(UNAVAILABLE);
       } finally {
-        completion.release();
+        completion.finish(cancelled || signal.aborted ? "cancelled" : outcome);
       }
       controller.close();
     },
     cancel() {
       cancelled = true;
+      completion.finish("cancelled");
       completion.abort();
-      completion.release();
     },
   });
 }
